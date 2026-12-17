@@ -1,12 +1,24 @@
-# OpenNPU v1.0
+<p align="center">
+  <img src="docs/assets/opennpu_banner.svg" alt="OpenNPU v1.0 — VIPLAB, Fudan University × StarSilicon" width="100%"/>
+</p>
 
-**An Open-Source, General-Purpose FPGA NPU, Zero-Specialization Compiler, and C11 Resident Runtime**
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-2563eb.svg" alt="License"/></a>
+  <img src="https://img.shields.io/badge/ZCU102_Silicon-139.99%20%2F%20279.97%20MHz-059669.svg" alt="ZCU102 Silicon"/>
+  <img src="https://img.shields.io/badge/Generality-12_Models_%C2%B7_8_Families-7c3aed.svg" alt="12 Models 8 Families"/>
+  <img src="https://img.shields.io/badge/DSP_Footprint-342_DSPs_(13.6%25)-d97706.svg" alt="342 DSPs"/>
+  <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt"><img src="https://img.shields.io/badge/HuggingFace-7--Pack_Prebuilt_(4.76_GiB)-f59e0b.svg" alt="HuggingFace Prebuilt"/></a>
+</p>
 
-**Jointly developed by VIPLAB (Fudan University) and StarSilicon** · Lead Author: Yanxi Lin (`linyx0714@gmail.com`)
-
-[![License](https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-blue.svg)](LICENSE)
-
-[中文文档 (README_ZH.md)](README_ZH.md) · [Interactive Website & Pareto Leaderboard](docs/index.html) · [Architecture](docs/architecture.md) · [Model Zoo](docs/model_zoo.md) · [ZCU102 Guide](docs/zcu102.md)
+<p align="center">
+  <b>Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</b> · Lead Author: Yanxi Lin (<code>linyx0714@gmail.com</code>)<br/>
+  <a href="README_ZH.md">中文文档 (README_ZH.md)</a> ·
+  <a href="docs/index.html">Interactive Website &amp; Pareto Leaderboard</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="docs/model_zoo.md">Model Zoo</a> ·
+  <a href="docs/zcu102.md">ZCU102 Guide</a> ·
+  <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">Prebuilt Packs (HF)</a>
+</p>
 
 ---
 
@@ -32,7 +44,7 @@
 ### 1. Install & Run the Offline Demo (No FPGA Required)
 
 ```bash
-git clone https://github.com/<owner>/OpenNPU.git && cd OpenNPU
+git clone https://github.com/yanxi-lin/OpenNPU.git && cd OpenNPU
 pip install -e ".[host]"
 make build
 
@@ -62,8 +74,8 @@ pip install -e ".[board]"
 make build && make driver
 
 # Fetch the verified 140/280 MHz bitstream and starter prebuilt packs (using SHA256SUMS from GitHub Releases)
-opennpu fetch --source github --repo <owner>/OpenNPU --pack hardware --sums SHA256SUMS --packs-dir ./prebuilt_packs
-opennpu fetch --source github --repo <owner>/OpenNPU --pack starter --sums SHA256SUMS --packs-dir ./prebuilt_packs
+opennpu fetch --source github --repo yanxi-lin/OpenNPU --pack hardware --sums SHA256SUMS --packs-dir ./prebuilt_packs
+opennpu fetch --source github --repo yanxi-lin/OpenNPU --pack starter --sums SHA256SUMS --packs-dir ./prebuilt_packs
 sudo ./fpga/zcu102/scripts/board_up.sh --execute --owner "$USER"
 opennpu doctor --backend zcu102
 
@@ -98,7 +110,15 @@ All measurements below come directly from raw hardware receipts stored in [`benc
 > **Evidence Transparency**: Layer-based decode tok/s projections come from measured 7-Bin hardware kernels (excluding host sampling/unrepresented attention). See [`docs/model_zoo.md`](docs/model_zoo.md) and [`benchmarks/README.md`](benchmarks/README.md) for exact measurement scopes, prebuilt pack availability, and third-party weight licenses.
 
 <p align="center">
-  <img src="docs/assets/visage_silicon_gallery.png" alt="ZCU102 Silicon Visage-Image Output vs PyTorch FP32 Reference" width="82%"/>
+  <img src="docs/assets/fig1_llm_decode_efficiency.png" alt="OpenNPU v1.0 W4-g32 LLM/VLM Decode Throughput and Fold Efficiency on ZCU102" width="96%"/>
+</p>
+
+<p align="center">
+  <img src="docs/assets/fig4_silicon_footprint_accuracy.png" alt="OpenNPU v1.0 Ultra-Low 13.6% DSP Footprint and 1.017x Silicon vs Simulation Accuracy" width="96%"/>
+</p>
+
+<p align="center">
+  <img src="docs/assets/visage_silicon_gallery.png" alt="ZCU102 Silicon Visage-Image Output vs PyTorch FP32 Reference" width="84%"/>
 </p>
 
 ---

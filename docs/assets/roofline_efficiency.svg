@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 535" width="1180" height="535" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-<rect width="1180" height="535" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 562" width="1180" height="562" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<rect width="1180" height="562" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
 <text x="30" y="36" font-size="18.5" font-weight="800" fill="#0f172a">OpenNPU v1.0 · Unified ZCU102 Roofline &amp; Ceiling Attainment</text>
 <text x="30" y="56" font-size="11.8" fill="#475569">Pre-silicon 6-port R16+B12 calibrated model @ 166.65 MHz (170.65 GOPS peak · 15.6 GB/s sustained / 19.2 GB/s pin ceiling)</text>
 <rect x="76" y="86" width="599" height="359" fill="#f8fafc" stroke="#cbd5e1"/>
@@ -48,8 +48,8 @@
 <line x1="168.6" y1="321.5" x2="220.0" y2="317.0" stroke="#94a3b8" stroke-width="0.9"/>
 <line x1="167.7" y1="323.2" x2="220.0" y2="337.0" stroke="#94a3b8" stroke-width="0.9"/>
 <line x1="168.9" y1="326.4" x2="220.0" y2="357.0" stroke="#94a3b8" stroke-width="0.9"/>
-<circle cx="330.9" cy="154.1" r="5.2" fill="#e11d48" stroke="#ffffff" stroke-width="1.4"/>
-<circle cx="331.2" cy="154.6" r="5.2" fill="#e11d48" stroke="#ffffff" stroke-width="1.4"/>
+<circle cx="329.0" cy="152.5" r="5.2" fill="#e11d48" stroke="#ffffff" stroke-width="1.4"/>
+<circle cx="333.2" cy="156.2" r="5.2" fill="#e11d48" stroke="#ffffff" stroke-width="1.4"/>
 <circle cx="330.1" cy="173.3" r="5.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1.4"/>
 <circle cx="332.2" cy="191.3" r="5.2" fill="#059669" stroke="#ffffff" stroke-width="1.4"/>
 <circle cx="329.2" cy="196.7" r="5.2" fill="#7c3aed" stroke="#ffffff" stroke-width="1.4"/>
@@ -129,5 +129,14 @@
 <rect x="865" y="416" width="245" height="17" rx="4" fill="#f1f5f9"/>
 <rect x="865" y="416" width="87.9" height="17" rx="4" fill="#2563eb" opacity="0.90"/>
 <text x="958.9" y="428.5" font-size="10.5" font-weight="700" fill="#0f172a">35.9%</text>
-<text x="590.0" y="519" font-size="10" fill="#64748b" text-anchor="middle">* Whole-network coordinates use conditional stage sums under R16+B12 calibration (166.65 MHz); measured ZCU102 silicon receipts run at 139.986 MHz.</text>
+<line x1="90" y1="511" x2="116" y2="511" stroke="#0f172a" stroke-width="2.4"/>
+<text x="122" y="515" font-size="10.8" font-weight="600" fill="#334155">Sustained Ceiling (15.6 GB/s)</text>
+<line x1="296" y1="511" x2="322" y2="511" stroke="#64748b" stroke-width="1.8" stroke-dasharray="6 4"/>
+<text x="328" y="515" font-size="10.8" font-weight="600" fill="#334155">Pin Ceiling (19.2 GB/s)</text>
+<circle cx="492" cy="511" r="4.8" fill="#2563eb"/><text x="502" y="515" font-size="10.8" font-weight="600" fill="#334155">CNN</text>
+<circle cx="566" cy="511" r="4.8" fill="#7c3aed"/><text x="576" y="515" font-size="10.8" font-weight="600" fill="#334155">ViT / Audio / VLM</text>
+<circle cx="712" cy="511" r="4.8" fill="#059669"/><text x="722" y="515" font-size="10.8" font-weight="600" fill="#334155">LLM W4</text>
+<circle cx="808" cy="511" r="4.8" fill="#d97706"/><text x="818" y="515" font-size="10.8" font-weight="600" fill="#334155">SSM W4</text>
+<circle cx="908" cy="511" r="4.8" fill="#e11d48"/><text x="918" y="515" font-size="10.8" font-weight="600" fill="#334155">Diffusion</text>
+<text x="590.0" y="544" font-size="10" fill="#64748b" text-anchor="middle">* Whole-network coordinates use conditional stage sums under R16+B12 calibration (166.65 MHz); measured ZCU102 silicon receipts run at 139.986 MHz.</text>
 </svg>

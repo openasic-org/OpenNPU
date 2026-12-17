@@ -241,7 +241,7 @@ def source_binding():
     for path in paths:
         if path.resolve(strict=True) != path or not path.is_file():
             raise ValueError(f'invalid runtime source {path}')
-        name = (str(path.relative_to(RUNTIME)) if path.is_relative_to(RUNTIME)
+        name = (path.relative_to(RUNTIME).as_posix() if path.is_relative_to(RUNTIME)
                 else f"python/opennpu/board/{path.name}")
         hashes[name] = digest(path)
     return dict(schema='opennpu.runtime_binding.v1', sealed=SEALED, sources=hashes)
@@ -288,7 +288,7 @@ def verify_data(root, integrity):
     pins = {**integrity['reference_files_sha256'], **integrity['sub_manifests_sha256']}
     for task, row in integrity['stages'].items():
         pins[task] = row['task_sha256']
-        pins[str(Path(task).with_name('image.bin'))] = row['image_sha256']
+        pins[Path(task).with_name('image.bin').as_posix()] = row['image_sha256']
     count = len(pins)
     size = sum(checked_file(root, dict(path=name, sha256=pin)).stat().st_size for name, pin in pins.items())
     if (count, size) != (SEALED['data_files'], SEALED['data_bytes']):

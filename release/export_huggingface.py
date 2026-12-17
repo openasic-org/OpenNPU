@@ -47,8 +47,8 @@ This dataset hosts the silicon-verified prebuilt model packs and FPGA bitstream 
 Download `SHA256SUMS` from this dataset repository (`main` revision) and verify packs locally:
 
 ```sh
-opennpu fetch --pack hardware --source hf --repo <OWNER>/OpenNPU-v1.0-prebuilt --revision main --sums SHA256SUMS --packs-dir ./prebuilt_packs
-opennpu fetch --pack vision-audio --source hf --repo <OWNER>/OpenNPU-v1.0-prebuilt --revision main --sums SHA256SUMS --packs-dir ./prebuilt_packs
+opennpu fetch --pack hardware --source hf --repo yanxi-lin/OpenNPU-v1.0-prebuilt --revision main --sums SHA256SUMS --packs-dir ./prebuilt_packs
+opennpu fetch --pack vision-audio --source hf --repo yanxi-lin/OpenNPU-v1.0-prebuilt --revision main --sums SHA256SUMS --packs-dir ./prebuilt_packs
 ```
 
 Run fetched packs on ZCU102 (or offline `--mock`) via the pack runner:

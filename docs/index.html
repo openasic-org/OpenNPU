@@ -15,14 +15,15 @@
     --border: #e2e8f0;
     --accent: #2563eb;
     --accent-soft: #eff6ff;
+    --cyan: #38bdf8;
     --purple: #7c3aed;
     --green: #059669;
     --amber: #d97706;
     --rose: #e11d48;
-    --code-bg: #0f172a;
+    --code-bg: #0b1120;
     --code-fg: #e2e8f0;
     --radius: 14px;
-    --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    --shadow: 0 4px 24px rgba(15, 23, 42, 0.06);
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -43,62 +44,85 @@
     border-bottom: 1px solid var(--border);
   }
   .topbar-inner {
-    max-width: 1180px; margin: 0 auto; padding: 12px 24px;
+    max-width: 1240px; margin: 0 auto; padding: 11px 24px;
     display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; color: var(--ink); }
+  .brand-logo { width: 30px; height: 30px; border-radius: 8px; display: block; box-shadow: 0 2px 6px rgba(15,23,42,0.18); }
   .brand-pill {
     font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
     background: var(--accent-soft); color: var(--accent); border: 1px solid #bfdbfe;
   }
-  .nav-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 13.8px; font-weight: 600; }
+  .nav-links { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 13.6px; font-weight: 600; }
   .nav-links a { color: var(--ink-2); }
   .nav-links a:hover { color: var(--accent); text-decoration: none; }
+  .nav-ext {
+    font-size: 12.5px; padding: 5px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink) !important;
+  }
+  .nav-ext:hover { border-color: var(--accent); color: var(--accent) !important; }
   .lang-btn {
     cursor: pointer; border: 1px solid var(--border); background: var(--surface-soft);
     color: var(--ink); font-weight: 700; font-size: 12.5px; padding: 6px 12px; border-radius: 8px;
   }
   .lang-btn:hover { border-color: var(--accent); color: var(--accent); }
 
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 26px 24px 80px; }
 
-  /* Hero */
+  /* Cosmic Hero */
   .hero {
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1e3a8a 100%);
-    color: #f8fafc; border-radius: 20px; padding: 44px 40px 38px;
-    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16); margin-bottom: 32px;
+    position: relative; overflow: hidden;
+    background:
+      radial-gradient(circle at 12% 20%, rgba(56,189,248,0.22), transparent 42%),
+      radial-gradient(circle at 86% 18%, rgba(124,58,237,0.24), transparent 44%),
+      linear-gradient(135deg, #070b19 0%, #0f172a 55%, #172554 100%);
+    color: #f8fafc; border-radius: 22px; padding: 44px 40px 38px;
+    border: 1px solid rgba(148,163,184,0.22);
+    box-shadow: 0 20px 48px rgba(7, 11, 25, 0.22); margin-bottom: 34px;
   }
   .hero-kicker {
-    display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
-    padding: 4px 12px; border-radius: 999px; background: rgba(56,189,248,0.16);
-    color: #7dd3fc; border: 1px solid rgba(125,211,252,0.35); margin-bottom: 14px;
+    display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
+    padding: 5px 13px; border-radius: 999px; background: rgba(56,189,248,0.14);
+    color: #bae6fd; border: 1px solid rgba(125,211,252,0.34); margin-bottom: 16px;
   }
-  .hero h1 { margin: 0 0 12px; font-size: 36px; line-height: 1.18; letter-spacing: -0.025em; }
-  .hero p.lead { margin: 0 0 24px; max-width: 820px; font-size: 15.8px; color: #cbd5e1; }
+  .hero-dot { width: 7px; height: 7px; border-radius: 999px; background: #10b981; display: inline-block; }
+  .hero h1 {
+    margin: 0 0 12px; font-size: 38px; line-height: 1.16; letter-spacing: -0.028em;
+    background: linear-gradient(90deg, #ffffff 0%, #e0e7ff 62%, #7dd3fc 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero p.lead { margin: 0 0 24px; max-width: 840px; font-size: 15.6px; color: #cbd5e1; }
   .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
   .btn {
     display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
-    font-size: 14px; font-weight: 700; padding: 10px 18px; border-radius: 10px; border: 1px solid transparent;
-    transition: transform 0.12s ease, box-shadow 0.12s ease;
+    font-size: 13.8px; font-weight: 700; padding: 10px 18px; border-radius: 10px; border: 1px solid transparent;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
   }
   .btn:hover { transform: translateY(-1px); text-decoration: none; }
-  .btn-primary { background: #38bdf8; color: #0f172a; }
-  .btn-secondary { background: rgba(255,255,255,0.10); color: #f8fafc; border-color: rgba(255,255,255,0.22); }
+  .btn-primary { background: #38bdf8; color: #0b1120; box-shadow: 0 6px 18px rgba(56,189,248,0.28); }
+  .btn-secondary { background: rgba(255,255,255,0.09); color: #f8fafc; border-color: rgba(255,255,255,0.22); }
+  .btn-secondary:hover { background: rgba(255,255,255,0.15); }
   .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--border); }
   .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
 
   .metrics-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
   }
+  @media (max-width: 960px) { .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .metrics-grid { grid-template-columns: 1fr; } }
   .metric {
-    background: rgba(15,23,42,0.52); border: 1px solid rgba(148,163,184,0.22);
-    border-radius: 12px; padding: 14px 16px;
+    background: rgba(15,23,42,0.62); border: 1px solid rgba(148,163,184,0.24);
+    border-radius: 13px; padding: 15px 17px;
   }
-  .metric .m-val { font-size: 22px; font-weight: 800; color: #ffffff; }
-  .metric .m-lbl { font-size: 12.2px; color: #94a3b8; margin-top: 2px; }
+  .metric .m-val { font-size: 21px; font-weight: 800; color: #ffffff; letter-spacing: -0.015em; }
+  .metric .m-val.c-cyan { color: #38bdf8; }
+  .metric .m-val.c-green { color: #34d399; }
+  .metric .m-val.c-violet { color: #c4b5fd; }
+  .metric .m-val.c-amber { color: #fbbf24; }
+  .metric .m-lbl { font-size: 12.2px; color: #94a3b8; margin-top: 3px; line-height: 1.45; }
 
   /* Sections */
-  section.block { margin-bottom: 34px; }
+  section.block { margin-bottom: 36px; }
   .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
   .sec-head h2 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
   .sec-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
@@ -113,8 +137,10 @@
   .pill-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   .pill-tab {
     cursor: pointer; border: 1px solid var(--border); background: var(--surface);
-    color: var(--ink-2); font-weight: 700; font-size: 13px; padding: 8px 14px; border-radius: 999px;
+    color: var(--ink-2); font-weight: 700; font-size: 12.8px; padding: 8px 14px; border-radius: 999px;
+    transition: all 0.12s ease;
   }
+  .pill-tab:hover { border-color: var(--accent); color: var(--accent); }
   .pill-tab.active { background: var(--ink); color: #ffffff; border-color: var(--ink); }
   .viz-pane { display: none; }
   .viz-pane.active { display: block; }
@@ -134,28 +160,43 @@
     background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600;
   }
 
-  .lb-grid { display: grid; grid-template-columns: 1.05fr 1.35fr; gap: 18px; align-items: start; }
-  @media (max-width: 960px) { .lb-grid { grid-template-columns: 1fr; } }
+  .lb-grid { display: grid; grid-template-columns: 0.96fr 1.44fr; gap: 20px; align-items: start; }
+  @media (max-width: 1040px) { .lb-grid { grid-template-columns: 1fr; } }
 
   .scatter-box {
-    background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+    background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px;
   }
+  #paretoSvg { width: 100%; height: auto; display: block; }
   .detail-box {
     margin-top: 12px; background: #ffffff; border: 1px solid var(--border); border-radius: 10px;
-    padding: 12px 14px; font-size: 12.8px; color: var(--ink-2);
+    padding: 13px 15px; font-size: 12.6px; color: var(--ink-2); line-height: 1.55;
   }
-  .detail-box code { background: var(--surface-soft); color: var(--ink); padding: 1px 5px; border-radius: 4px; font-size: 11.8px; word-break: break-all; }
+  .detail-box code {
+    background: var(--surface-soft); color: var(--ink); padding: 1px 6px; border-radius: 4px;
+    font-size: 11.4px; font-family: "JetBrains Mono", Consolas, monospace;
+  }
+  .sha-pill {
+    display: block; margin-top: 3px; padding: 4px 8px; border-radius: 6px;
+    background: var(--surface-soft); color: var(--ink); font-size: 10.8px;
+    font-family: "JetBrains Mono", Consolas, monospace;
+    overflow-x: auto; white-space: nowrap; border: 1px solid var(--border);
+  }
 
   .tbl-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 10px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-  th { font-size: 11.8px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); background: var(--surface-soft); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+  th, td { padding: 10px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  th {
+    font-size: 11.4px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted);
+    background: var(--surface-soft); white-space: nowrap;
+  }
+  td.nowrap { white-space: nowrap; }
   tbody tr { cursor: pointer; transition: background 0.12s; }
   tbody tr:hover { background: var(--accent-soft); }
   tbody tr.selected { background: #dbeafe; }
 
   .tier-badge {
-    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+    white-space: nowrap;
   }
   .t-Tier-1 { background: #d1fae5; color: #065f46; }
   .t-Tier-2 { background: #dbeafe; color: #1e40af; }
@@ -164,18 +205,22 @@
   .pareto-star { color: var(--amber); font-weight: 800; margin-left: 4px; }
 
   /* Quickstart & Docs Grid */
+  .qs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 1020px) { .qs-grid { grid-template-columns: 1fr; } }
   .three-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+  .qs-card { padding: 18px 20px; }
+  .qs-card pre { font-size: 11.2px; padding: 12px 13px; }
   pre {
-    background: var(--code-bg); color: var(--code-fg); padding: 14px 16px;
-    border-radius: 10px; overflow-x: auto; font-size: 12.4px; line-height: 1.55;
+    background: var(--code-bg); color: var(--code-fg); padding: 13px 14px;
+    border-radius: 10px; overflow-x: auto; font-size: 11.6px; line-height: 1.56;
     font-family: "JetBrains Mono", "Fira Code", Consolas, monospace; margin: 10px 0 0;
   }
   .doc-card {
     background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
     padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between;
-    transition: border-color 0.15s;
+    transition: border-color 0.15s, transform 0.12s;
   }
-  .doc-card:hover { border-color: var(--accent); text-decoration: none; }
+  .doc-card:hover { border-color: var(--accent); text-decoration: none; transform: translateY(-1px); }
   .doc-card h3 { margin: 0 0 6px; font-size: 15.5px; color: var(--ink); }
   .doc-card p { margin: 0; font-size: 13.2px; color: var(--muted); }
 
@@ -187,7 +232,7 @@
   }
   .modal-bg.open { display: flex; }
   .modal {
-    background: var(--surface); border-radius: 16px; max-width: 760px; width: 100%;
+    background: var(--surface); border-radius: 16px; max-width: 780px; width: 100%;
     max-height: 90vh; overflow-y: auto; padding: 26px 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.35);
   }
   .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
@@ -210,6 +255,7 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
+      <img class="brand-logo" src="assets/opennpu_logo_512.png" alt="OpenNPU Logo" width="30" height="30" />
       <span>OpenNPU</span>
       <span class="brand-pill">v1.0</span>
     </div>
@@ -219,6 +265,8 @@
       <a href="#results" data-en="Silicon Results" data-zh="真硅片实测">Silicon Results</a>
       <a href="#quickstart" data-en="Quickstart" data-zh="5分钟上手">Quickstart</a>
       <a href="#docs" data-en="Docs" data-zh="技术文档">Docs</a>
+      <a class="nav-ext" href="https://github.com/yanxi-lin/OpenNPU" target="_blank" rel="noopener">GitHub</a>
+      <a class="nav-ext" href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt" target="_blank" rel="noopener">HuggingFace</a>
       <button class="lang-btn" id="langBtn">中文 / EN</button>
     </nav>
   </div>
@@ -226,7 +274,7 @@
 
 <main class="wrap">
   <section class="hero">
-    <span class="hero-kicker" data-en="Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon" data-zh="复旦大学 VIPLAB 与 StarSilicon 联合开发">Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</span>
+    <span class="hero-kicker"><span class="hero-dot"></span><span data-en="Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon" data-zh="复旦大学 VIPLAB 与 StarSilicon 联合开发">Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</span></span>
     <h1 data-en="One Frozen Bitstream. Any Neural Architecture." data-zh="单一冻结位流，通吃全谱系神经网络。">One Frozen Bitstream. Any Neural Architecture.</h1>
     <p class="lead" data-en="OpenNPU v1.0 is a clean, end-to-end open-source FPGA NPU stack — unified SystemVerilog RTL, zero-model-specialization PyTorch/ONNX compiler with non-circular binary verification, and a fast single-process C11 resident runtime verified on physical Xilinx ZCU102 silicon." data-zh="OpenNPU v1.0 是一套完整洁净的开源通用 FPGA NPU 全栈：统一 SystemVerilog 硬件源码、零模型特化 PyTorch/ONNX 编译器与非循环二进制验证器，以及在物理 Xilinx ZCU102 真硅片上实测验证的 C11 单进程常驻运行时。">OpenNPU v1.0 is a clean, end-to-end open-source FPGA NPU stack — unified SystemVerilog RTL, zero-model-specialization PyTorch/ONNX compiler with non-circular binary verification, and a fast single-process C11 resident runtime verified on physical Xilinx ZCU102 silicon.</p>
     <div class="cta-row">
@@ -235,10 +283,10 @@
       <button class="btn btn-secondary" id="openSubmitHero" data-en="Submit Your FPGA Design →" data-zh="提交你的设计刷榜 →">Submit Your FPGA Design →</button>
     </div>
     <div class="metrics-grid">
-      <div class="metric"><div class="m-val">12 Models · 8 Families</div><div class="m-lbl" data-en="CNN, ViT, Audio, VLM, W4 LLM, SSM, Diffusion on 1 bitstream" data-zh="单冻结位流实跑 CNN/ViT/语音/VLM/W4 LLM/SSM/扩散生图">CNN, ViT, Audio, VLM, W4 LLM, SSM, Diffusion on 1 bitstream</div></div>
-      <div class="metric"><div class="m-val">139.99 / 279.97 MHz</div><div class="m-lbl" data-en="ZCU102 6-Port 40-bit · 207.9K LUT · 342 DSP" data-zh="ZCU102 6口40-bit · 207.9K LUT · 342 DSP">ZCU102 6-Port 40-bit · 207.9K LUT · 342 DSP</div></div>
-      <div class="metric"><div class="m-val">33.7 / 115.1 tok/s</div><div class="m-lbl" data-en="Qwen3-0.6B / SmolVLM2 W4 Fold T=1 kernel proj." data-zh="Qwen3-0.6B / SmolVLM2 W4 Fold T=1 核级逐层投影">Qwen3-0.6B / SmolVLM2 W4 Fold T=1 核级逐层投影</div></div>
-      <div class="metric"><div class="m-val">4.25 – 5.05 W</div><div class="m-lbl" data-en="Measured 18-rail INA226 ZCU102 board power" data-zh="ZCU102 实测 18 路 INA226 整板功耗">Measured 18-rail INA226 ZCU102 board power</div></div>
+      <div class="metric"><div class="m-val c-green" data-en="12 Models · 8 Families" data-zh="12 模型 · 8 大家族">12 Models · 8 Families</div><div class="m-lbl" data-en="CNN, ViT, Audio, VLM, W4 LLM, SSM, Diffusion on 1 bitstream" data-zh="单冻结位流实跑 CNN/ViT/语音/VLM/W4 LLM/SSM/扩散生图">CNN, ViT, Audio, VLM, W4 LLM, SSM, Diffusion on 1 bitstream</div></div>
+      <div class="metric"><div class="m-val c-violet">139.99 / 279.97 MHz</div><div class="m-lbl" data-en="ZCU102 6-Port 40-bit · 207.9K LUT · 342 DSP (13.6%)" data-zh="ZCU102 6口40-bit · 207.9K LUT · 342 DSP (13.6%)">ZCU102 6-Port 40-bit · 207.9K LUT · 342 DSP (13.6%)</div></div>
+      <div class="metric"><div class="m-val c-cyan">33.7 / 115.1 tok/s</div><div class="m-lbl" data-en="Qwen3-0.6B / SmolVLM2 W4 Fold T=1 kernel proj." data-zh="Qwen3-0.6B / SmolVLM2 W4 Fold T=1 核级逐层投影">Qwen3-0.6B / SmolVLM2 W4 Fold T=1 kernel proj.</div></div>
+      <div class="metric"><div class="m-val c-amber">4.25 – 5.05 W</div><div class="m-lbl" data-en="Measured 18-rail INA226 ZCU102 board power" data-zh="ZCU102 实测 18 路 INA226 整板功耗">Measured 18-rail INA226 ZCU102 board power</div></div>
     </div>
   </section>
 
@@ -269,25 +317,25 @@
     <div class="card">
       <div class="lb-controls">
         <div class="filter-group" id="famFilters">
-          <button class="f-btn active" data-fam="ALL">All Families</button>
-          <button class="f-btn" data-fam="LLM W4">LLM W4</button>
-          <button class="f-btn" data-fam="CNN">CNN</button>
-          <button class="f-btn" data-fam="ViT/Audio">ViT / Audio</button>
-          <button class="f-btn" data-fam="SSM W4">SSM W4</button>
-          <button class="f-btn" data-fam="Diffusion">Diffusion</button>
+          <button class="f-btn active" data-fam="ALL" data-en="All Families" data-zh="全部家族">All Families</button>
+          <button class="f-btn" data-fam="LLM W4" data-en="LLM W4" data-zh="LLM W4">LLM W4</button>
+          <button class="f-btn" data-fam="CNN" data-en="CNN" data-zh="CNN 视觉">CNN</button>
+          <button class="f-btn" data-fam="ViT/Audio" data-en="ViT / Audio" data-zh="ViT / 语音">ViT / Audio</button>
+          <button class="f-btn" data-fam="SSM W4" data-en="SSM W4" data-zh="SSM 状态空间">SSM W4</button>
+          <button class="f-btn" data-fam="Diffusion" data-en="Diffusion" data-zh="扩散生图">Diffusion</button>
         </div>
-        <select class="sort-sel" id="sortSel">
-          <option value="tier">Sort: Evidence Tier</option>
-          <option value="throughput">Sort: Throughput (High → Low)</option>
-          <option value="eff">Sort: Efficiency (Rate / W)</option>
-          <option value="lut">Sort: LUT Footprint (Low → High)</option>
+        <select class="sort-sel" id="sortSel" aria-label="Sort leaderboard entries">
+          <option value="tier" data-en="Sort: Evidence Tier" data-zh="排序：证据等级">Sort: Evidence Tier</option>
+          <option value="throughput" data-en="Sort: Throughput (High → Low)" data-zh="排序：吞吐量（高 → 低）">Sort: Throughput (High → Low)</option>
+          <option value="eff" data-en="Sort: Efficiency (Rate / W)" data-zh="排序：能效比（吞吐 / W）">Sort: Efficiency (Rate / W)</option>
+          <option value="lut" data-en="Sort: LUT Footprint (Low → High)" data-zh="排序：LUT 占用（低 → 高）">Sort: LUT Footprint (Low → High)</option>
         </select>
       </div>
 
       <div class="lb-grid">
         <div>
           <div class="scatter-box">
-            <svg id="paretoSvg" viewBox="0 0 460 300" width="100%" height="auto" aria-label="Pareto Frontier Scatter Plot"></svg>
+            <svg id="paretoSvg" viewBox="0 0 470 318" aria-label="Pareto Frontier Scatter Plot"></svg>
           </div>
           <div class="detail-box" id="detailBox">Select an entry to inspect its verified hardware receipt, SHA-256 digest, and scope notes.</div>
         </div>
@@ -295,12 +343,12 @@
           <table>
             <thead>
               <tr>
-                <th>Design</th>
-                <th>Tier</th>
-                <th>Workload</th>
-                <th>Throughput</th>
-                <th>Power</th>
-                <th>LUT %</th>
+                <th data-en="Design" data-zh="架构设计">Design</th>
+                <th data-en="Tier" data-zh="等级">Tier</th>
+                <th data-en="Workload" data-zh="基准负载">Workload</th>
+                <th data-en="Throughput" data-zh="吞吐 / 延迟">Throughput</th>
+                <th data-en="Power" data-zh="整板功耗">Power</th>
+                <th data-en="LUT %" data-zh="LUT 占比">LUT %</th>
               </tr>
             </thead>
             <tbody id="lbBody"></tbody>
@@ -314,17 +362,21 @@
   <section class="block" id="results">
     <div class="sec-head">
       <div>
-        <h2 data-en="Silicon Measurements, Roofline &amp; Visage Diffusion Gallery" data-zh="真硅片实测、屋顶线分析与扩散生图效果">Silicon Measurements, Roofline &amp; Visage Diffusion Gallery</h2>
-        <p data-en="Honest scope separation between physical 139.986 MHz silicon receipts and pre-silicon R16+B12 calibrated Roofline projections." data-zh="严格区分 139.986 MHz 物理 ZCU102 真硅片回执与 166.65 MHz 预硅片 R16+B12 标定屋顶线分析。">Honest scope separation between physical 139.986 MHz silicon receipts and pre-silicon R16+B12 calibrated Roofline projections.</p>
+        <h2 data-en="Silicon Measurements, Decode Efficiency &amp; Visage Gallery" data-zh="真硅片实测、大模型解码效率与扩散生图效果">Silicon Measurements, Decode Efficiency &amp; Visage Gallery</h2>
+        <p data-en="Five publication-grade views spanning 139.986 MHz physical ZCU102 silicon receipts, W4-g32 decode folding, DSP footprint, calibrated roofline, and real diffusion outputs." data-zh="五视角出版级图表，覆盖 139.986 MHz 物理 ZCU102 整网实测、W4-g32 解码折叠、超低 DSP 占用、标定屋顶线与真硅片扩散生图。">Five publication-grade views spanning 139.986 MHz physical ZCU102 silicon receipts, W4-g32 decode folding, DSP footprint, calibrated roofline, and real diffusion outputs.</p>
       </div>
     </div>
     <div class="pill-tabs" id="vizTabs">
       <button class="pill-tab active" data-viz="v-sil" data-en="ZCU102 Silicon Latency &amp; Power" data-zh="ZCU102 真硅片延迟与功耗">ZCU102 Silicon Latency &amp; Power</button>
-      <button class="pill-tab" data-viz="v-roof" data-en="Unified Roofline &amp; Efficiency" data-zh="统一屋顶线与物理上限利用率">Unified Roofline &amp; Efficiency</button>
+      <button class="pill-tab" data-viz="v-llm" data-en="W4-g32 LLM Decode &amp; Fold" data-zh="W4-g32 大模型解码与折叠加速">W4-g32 LLM Decode &amp; Fold</button>
+      <button class="pill-tab" data-viz="v-fp" data-en="DSP Footprint &amp; Cycle Accuracy" data-zh="DSP 资源占用与真板周期精度">DSP Footprint &amp; Cycle Accuracy</button>
+      <button class="pill-tab" data-viz="v-roof" data-en="Unified Roofline &amp; Ceiling" data-zh="统一屋顶线与上限利用率">Unified Roofline &amp; Ceiling</button>
       <button class="pill-tab" data-viz="v-vis" data-en="Visage-Image Silicon Gallery" data-zh="Visage 真硅片人像生成对比">Visage-Image Silicon Gallery</button>
     </div>
     <div class="card">
       <div class="viz-pane active" id="v-sil"><img class="figure" src="assets/silicon_latency_power.svg" alt="ZCU102 Measured Latency and Power" /></div>
+      <div class="viz-pane" id="v-llm"><img class="figure" src="assets/fig1_llm_decode_efficiency.png" alt="OpenNPU W4-g32 LLM/VLM Decode Throughput and Fold Efficiency" /></div>
+      <div class="viz-pane" id="v-fp"><img class="figure" src="assets/fig4_silicon_footprint_accuracy.png" alt="OpenNPU Ultra-Low 13.6% DSP Footprint and 1.017x Cycle Accuracy" /></div>
       <div class="viz-pane" id="v-roof"><img class="figure" src="assets/roofline_efficiency.svg" alt="OpenNPU Roofline and Efficiency" /></div>
       <div class="viz-pane" id="v-vis"><img class="figure" src="assets/visage_silicon_gallery.png" alt="ZCU102 Visage Diffusion Gallery" /></div>
     </div>
@@ -338,29 +390,34 @@
         <p data-en="Compile any PyTorch/ONNX model on your workstation, verify symbolically, and deploy to ZCU102 without rebooting." data-zh="在开发机一键编译自定义 PyTorch/ONNX 模型、非循环验证并零重启部署至 ZCU102 真板。">Compile any PyTorch/ONNX model on your workstation, verify symbolically, and deploy to ZCU102 without rebooting.</p>
       </div>
     </div>
-    <div class="three-col">
-      <div class="card">
+    <div class="qs-grid">
+      <div class="card qs-card">
         <strong data-en="1. Install &amp; Offline Verify" data-zh="1. 安装并跑通离线演示">1. Install &amp; Offline Verify</strong>
         <pre>pip install -e ".[host]"
 make build
 opennpu verify examples/offline_demo --strict
-opennpu run examples/offline_demo --backend mock --out-dir build/demo</pre>
+opennpu run examples/offline_demo \
+  --backend mock --out-dir build/demo</pre>
       </div>
-      <div class="card">
+      <div class="card qs-card">
         <strong data-en="2. Compile Your Model" data-zh="2. 编译自定义模型或经典模型">2. Compile Your Model</strong>
         <pre># PyTorch nn.Module or ONNX graph
-opennpu compile --torch examples/quickstart/model.py:build_model \
-  --input-shape 1,64 --quant bf16 --out ./bundle
+opennpu compile --quant bf16 --torch \
+  examples/quickstart/model.py:build_model \
+  --input-shape 1,64 --out ./bundle
 
 # Or inspect any of the 12 Model Zoo recipes
 opennpu compile --recipe resnet18 --dry-run</pre>
       </div>
-      <div class="card">
+      <div class="card qs-card">
         <strong data-en="3. Run on ZCU102 Silicon" data-zh="3. 一键部署并实跑 ZCU102">3. Run on ZCU102 Silicon</strong>
-        <pre>opennpu fetch --source github --repo &lt;owner&gt;/OpenNPU \
+        <pre>opennpu fetch --source github \
+  --repo yanxi-lin/OpenNPU \
   --pack hardware --sums SHA256SUMS
-sudo ./fpga/zcu102/scripts/board_up.sh --execute --owner "$USER"
-opennpu run ./bundle --backend zcu102 --mode resident --power --out-dir ./out</pre>
+sudo ./fpga/zcu102/scripts/board_up.sh \
+  --execute --owner "$USER"
+opennpu run ./bundle --backend zcu102 \
+  --mode resident --power --out-dir ./out</pre>
       </div>
     </div>
   </section>
@@ -383,8 +440,8 @@ opennpu run ./bundle --backend zcu102 --mode resident --power --out-dir ./out</p
   </section>
 
   <footer>
-    <span>© 2026 Yanxi Lin · Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</span>
-    <span>Apache-2.0 (RTL / Compiler / Runtime) · GPL-2.0-only (Linux Kernel Driver)</span>
+    <span data-en="© 2026 Yanxi Lin · Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon" data-zh="© 2026 林言熙 · 复旦大学 VIPLAB 与 StarSilicon 联合开发">© 2026 Yanxi Lin · Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</span>
+    <span data-en="Apache-2.0 (RTL / Compiler / Runtime) · GPL-2.0-only (Linux Kernel Driver)" data-zh="Apache-2.0（RTL / 编译器 / 运行时）· GPL-2.0-only（Linux 内核驱动）">Apache-2.0 (RTL / Compiler / Runtime) · GPL-2.0-only (Linux Kernel Driver)</span>
   </footer>
 </main>
 
@@ -393,37 +450,37 @@ opennpu run ./bundle --backend zcu102 --mode resident --power --out-dir ./out</p
   <div class="modal">
     <div class="modal-head">
       <h3 data-en="Submit Your Design to the ZCU102 Pareto Leaderboard" data-zh="生成 ZCU102 帕累托榜单提交 JSON">Submit Your Design to the ZCU102 Pareto Leaderboard</h3>
-      <button class="close-btn" id="closeSubmit">&times;</button>
+      <button class="close-btn" id="closeSubmit" aria-label="Close modal">&times;</button>
     </div>
-    <p style="font-size:13.2px;color:#475569;margin-top:0">Fill in your verified hardware measurements to generate a schema-compliant JSON file for <code>benchmarks/submissions/&lt;id&gt;.json</code>.</p>
+    <p style="font-size:13.2px;color:#475569;margin-top:0" data-en="Fill in your verified hardware measurements to generate a schema-compliant JSON file for benchmarks/submissions/<id>.json." data-zh="填写已验证的硬件实测数据，一键生成符合防伪 Schema 的 benchmarks/submissions/<id>.json 文件。">Fill in your verified hardware measurements to generate a schema-compliant JSON file for benchmarks/submissions/&lt;id&gt;.json.</p>
     <div class="form-grid">
-      <label>Submission ID<input id="fId" value="myteam-zcu102-llm-w4" /></label>
-      <label>Design Name<input id="fName" value="MyNPU v1.0" /></label>
-      <label>Organization<input id="fOrg" value="My University Lab" /></label>
-      <label>Evidence Tier
+      <label><span data-en="Submission ID" data-zh="提交 ID">Submission ID</span><input id="fId" value="myteam-zcu102-llm-w4" /></label>
+      <label><span data-en="Design Name" data-zh="设计名称">Design Name</span><input id="fName" value="MyNPU v1.0" /></label>
+      <label><span data-en="Organization" data-zh="所属机构">Organization</span><input id="fOrg" value="My University Lab" /></label>
+      <label><span data-en="Evidence Tier" data-zh="证据等级">Evidence Tier</span>
         <select id="fTier"><option>Tier-1</option><option selected>Tier-2</option><option>Tier-3</option><option>Tier-4</option></select>
       </label>
-      <label>Model Family
+      <label><span data-en="Model Family" data-zh="模型家族">Model Family</span>
         <select id="fFam"><option>LLM W4</option><option>CNN</option><option>ViT/Audio</option><option>SSM W4</option><option>Diffusion</option></select>
       </label>
-      <label>Families on 1 Bitstream<input id="fNFam" type="number" min="1" max="32" value="4" /></label>
-      <label>Workload<input id="fWork" value="Qwen3-0.6B Decode (T=1)" /></label>
-      <label>Precision<input id="fPrec" value="W4-g32" /></label>
-      <label>Throughput<input id="fThru" type="number" step="0.01" value="40.0" /></label>
-      <label>Unit
+      <label><span data-en="Families on 1 Bitstream" data-zh="单比特流支持家族数">Families on 1 Bitstream</span><input id="fNFam" type="number" min="1" max="32" value="4" /></label>
+      <label><span data-en="Workload" data-zh="测试负载">Workload</span><input id="fWork" value="Qwen3-0.6B Decode (T=1)" /></label>
+      <label><span data-en="Precision" data-zh="量化精度">Precision</span><input id="fPrec" value="W4-g32" /></label>
+      <label><span data-en="Throughput" data-zh="吞吐率">Throughput</span><input id="fThru" type="number" step="0.01" value="40.0" /></label>
+      <label><span data-en="Unit" data-zh="单位">Unit</span>
         <select id="fUnit"><option>tok/s</option><option>nodes/s</option><option>FPS</option><option>img/min</option></select>
       </label>
-      <label>Latency (ms)<input id="fLat" type="number" step="0.01" value="25.0" /></label>
-      <label>Clock (MHz)<input id="fClk" type="number" step="0.1" value="150.0" /></label>
-      <label>Board Power (W)<input id="fPwr" type="number" step="0.01" value="5.0" /></label>
-      <label>LUTs (max 274080)<input id="fLut" type="number" value="180000" /></label>
-      <label>BRAM36 (max 912)<input id="fBram" type="number" step="0.5" value="520" /></label>
-      <label>DSPs (max 2520)<input id="fDsp" type="number" value="512" /></label>
+      <label><span data-en="Latency (ms)" data-zh="延迟 (ms)">Latency (ms)</span><input id="fLat" type="number" step="0.01" value="25.0" /></label>
+      <label><span data-en="Clock (MHz)" data-zh="主频 (MHz)">Clock (MHz)</span><input id="fClk" type="number" step="0.1" value="150.0" /></label>
+      <label><span data-en="Board Power (W)" data-zh="整板功耗 (W)">Board Power (W)</span><input id="fPwr" type="number" step="0.01" value="5.0" /></label>
+      <label><span data-en="LUTs (max 274080)" data-zh="LUT (上限 274080)">LUTs (max 274080)</span><input id="fLut" type="number" value="180000" /></label>
+      <label><span data-en="BRAM36 (max 912)" data-zh="BRAM36 (上限 912)">BRAM36 (max 912)</span><input id="fBram" type="number" step="0.5" value="520" /></label>
+      <label><span data-en="DSPs (max 2520)" data-zh="DSP (上限 2520)">DSPs (max 2520)</span><input id="fDsp" type="number" value="512" /></label>
     </div>
     <pre id="genJson"></pre>
     <div style="display:flex;gap:10px;margin-top:12px;align-items:center;flex-wrap:wrap">
-      <button class="btn btn-primary" id="copyJsonBtn">Copy JSON</button>
-      <span style="font-size:12.5px;color:#475569">Then run: <code>python3 benchmarks/verify_submission.py benchmarks/submissions/&lt;id&gt;.json</code> &amp; open a PR.</span>
+      <button class="btn btn-primary" id="copyJsonBtn" data-en="Copy JSON" data-zh="复制 JSON">Copy JSON</button>
+      <span style="font-size:12.5px;color:#475569" id="modalHint">Then run: <code>python3 benchmarks/verify_submission.py benchmarks/submissions/&lt;id&gt;.json</code> &amp; open a PR.</span>
     </div>
   </div>
 </div>
@@ -437,6 +494,49 @@ const FALLBACK_ENTRIES = [
 ];
 
 const FAM_COLORS = {"LLM W4":"#059669","CNN":"#2563eb","ViT/Audio":"#7c3aed","SSM W4":"#d97706","Diffusion":"#e11d48","VLM":"#0891b2","Multi-Family":"#0f172a"};
+const SHORT_LABELS = {
+  "opennpu-v1-zcu102-smolvlm2-t1": "SmolVLM2 (27.1/W)",
+  "opennpu-v1-zcu102-qwen3-0p6b-t4": "Qwen3 T=4 (23.9/W)",
+  "opennpu-v1-zcu102-qwen3-0p6b-t1": "Qwen3 T=1 (7.9/W)",
+  "opennpu-v1-zcu102-whisper-tiny": "Whisper (8.5/W)",
+  "opennpu-v1-zcu102-resnet18": "ResNet-18 (4.8/W)",
+  "opennpu-v1-zcu102-mamba2-370m": "Mamba-2 (2.0/W)",
+  "opennpu-v1-zcu102-visage-all77": "Visage (4.5/W)",
+  "ref-llamaf-zcu102-tier4": "LlamaF Ref (0.1/W)"
+};
+const I18N = {
+  en: {
+    famSuffix: "fam",
+    paretoTitle: "Pareto Frontier",
+    noMatch: "No matching submissions.",
+    resources: "Resources",
+    rawReceipt: "Raw Receipt",
+    sha256: "SHA-256 Digest",
+    citation: "Citation",
+    pubRef: "Published reference",
+    xAxis: "Model Families on Single Frozen Bitstream",
+    yAxis: "Efficiency (Rate / W, log)",
+    copied: "Copied!",
+    copy: "Copy JSON",
+    modalHint: 'Then run: <code>python3 benchmarks/verify_submission.py benchmarks/submissions/&lt;id&gt;.json</code> &amp; open a PR.'
+  },
+  zh: {
+    famSuffix: "家族",
+    paretoTitle: "帕累托前沿",
+    noMatch: "暂无匹配的榜单条目。",
+    resources: "硬件资源",
+    rawReceipt: "原始硅片回执",
+    sha256: "SHA-256 摘要",
+    citation: "参考文献",
+    pubRef: "已发表文献锚点",
+    xAxis: "单一冻结比特流支持的模型家族数量",
+    yAxis: "能效比（吞吐率 / W，对数坐标）",
+    copied: "已复制！",
+    copy: "复制 JSON",
+    modalHint: '随后运行：<code>python3 benchmarks/verify_submission.py benchmarks/submissions/&lt;id&gt;.json</code> 并提交 PR。'
+  }
+};
+
 let allEntries = FALLBACK_ENTRIES;
 let activeFam = "ALL";
 let activeSort = "tier";
@@ -444,6 +544,7 @@ let selectedId = null;
 let lang = "en";
 
 function renderLeaderboard() {
+  const t = I18N[lang];
   let rows = allEntries.filter(e => activeFam === "ALL" || e.family === activeFam);
   const tr = {"Tier-1":1,"Tier-2":2,"Tier-3":3,"Tier-4":4};
   rows.sort((a,b) => {
@@ -459,14 +560,14 @@ function renderLeaderboard() {
   rows.forEach(e => {
     const trEl = document.createElement("tr");
     if (e.id === selectedId) trEl.className = "selected";
-    const star = e.derived.pareto_frontier ? '<span class="pareto-star" title="Pareto Frontier">★</span>' : "";
+    const star = e.derived.pareto_frontier ? `<span class="pareto-star" title="${t.paretoTitle}">★</span>` : "";
     const pwr = e.board_power_w != null ? e.board_power_w.toFixed(2) + " W" : "N/R";
-    trEl.innerHTML = `<td><strong>${e.design_name}</strong>${star}<br><span style="font-size:11.5px;color:#64748b">${e.model_families_supported} fam · ${e.precision}</span></td>
-      <td><span class="tier-badge t-${e.evidence_tier}">${e.evidence_tier}</span></td>
+    trEl.innerHTML = `<td class="nowrap"><strong>${e.design_name}</strong>${star}<br><span style="font-size:11.3px;color:#64748b">${e.model_families_supported} ${t.famSuffix} · ${e.precision}</span></td>
+      <td class="nowrap"><span class="tier-badge t-${e.evidence_tier}">${e.evidence_tier}</span></td>
       <td>${e.workload}</td>
-      <td><strong>${e.throughput_value.toFixed(2)} ${e.throughput_unit}</strong><br><span style="font-size:11.5px;color:#64748b">${e.latency_ms.toFixed(2)} ms</span></td>
-      <td>${pwr}</td>
-      <td>${e.derived.lut_pct.toFixed(1)}%</td>`;
+      <td class="nowrap"><strong>${e.throughput_value.toFixed(2)} ${e.throughput_unit}</strong><br><span style="font-size:11.3px;color:#64748b">${e.latency_ms.toFixed(2)} ms</span></td>
+      <td class="nowrap">${pwr}</td>
+      <td class="nowrap">${e.derived.lut_pct.toFixed(1)}%</td>`;
     trEl.addEventListener("click", () => { selectedId = e.id; renderLeaderboard(); });
     tb.appendChild(trEl);
   });
@@ -476,28 +577,101 @@ function renderLeaderboard() {
 }
 
 function renderScatter(rows) {
+  const t = I18N[lang];
   const svg = document.getElementById("paretoSvg");
-  const W = 460, H = 300, x1 = 54, x2 = 438, y1 = 22, y2 = 252;
-  const maxEff = Math.max(10, ...rows.map(r => r.derived.throughput_per_w || r.throughput_value));
-  const sx = f => x1 + ((f - 0.5) / 8.5) * (x2 - x1);
-  const sy = v => y2 - (Math.log10(Math.max(0.08, v) + 0.05) - Math.log10(0.1)) / (Math.log10(maxEff * 1.4) - Math.log10(0.1)) * (y2 - y1);
-  let out = `<rect x="${x1}" y="${y1}" width="${x2-x1}" height="${y2-y1}" fill="#ffffff" stroke="#cbd5e1"/>`;
+  const W = 470, H = 318, x1 = 58, x2 = 448, y1 = 22, y2 = 258;
+  const maxEff = Math.max(30, ...rows.map(r => r.derived.throughput_per_w || 0.1));
+  const minLog = Math.log10(0.06);
+  const maxLog = Math.log10(maxEff * 1.45);
+  const sx = f => x1 + ((f - 0.5) / 8.3) * (x2 - x1);
+  const sy = v => y2 - ((Math.log10(Math.max(0.06, v)) - minLog) / (maxLog - minLog)) * (y2 - y1);
+
+  let out = `<rect x="${x1}" y="${y1}" width="${x2-x1}" height="${y2-y1}" rx="6" fill="#ffffff" stroke="#cbd5e1"/>`;
+
+  // Horizontal log Y-axis gridlines & numeric labels
+  const yTicks = [0.1, 1, 5, 10, 30].filter(v => v <= maxEff * 1.25);
+  yTicks.forEach(v => {
+    const y = sy(v);
+    out += `<line x1="${x1}" y1="${y.toFixed(1)}" x2="${x2}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3"/>`;
+    out += `<text x="${x1-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="#64748b" text-anchor="end">${v}</text>`;
+  });
+
+  // Vertical X-axis gridlines & integer family ticks
   for (let f = 1; f <= 8; f++) {
     const x = sx(f);
     out += `<line x1="${x.toFixed(1)}" y1="${y1}" x2="${x.toFixed(1)}" y2="${y2}" stroke="#f1f5f9"/>`;
     out += `<text x="${x.toFixed(1)}" y="${y2+16}" font-size="10" fill="#64748b" text-anchor="middle">${f}</text>`;
   }
-  out += `<text x="${(x1+x2)/2}" y="${H-10}" font-size="11" font-weight="700" fill="#334155" text-anchor="middle">Model Families on Single Frozen Bitstream</text>`;
-  out += `<text x="16" y="${(y1+y2)/2}" font-size="11" font-weight="700" fill="#334155" text-anchor="middle" transform="rotate(-90 16 ${(y1+y2)/2})">Efficiency (Rate / W, log)</text>`;
 
-  rows.forEach((r, idx) => {
-    const cx = sx(r.model_families_supported) + ((idx % 3) - 1) * 5;
-    const cy = Math.max(y1 + 10, Math.min(y2 - 10, sy(r.derived.throughput_per_w || 0.1)));
-    const col = FAM_COLORS[r.family] || "#2563eb";
-    const isSel = r.id === selectedId;
-    if (isSel) out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="11" fill="${col}" opacity="0.20"/>`;
-    out += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 7 : 5.5}" fill="${col}" stroke="${isSel ? '#0f172a' : '#ffffff'}" stroke-width="1.8" style="cursor:pointer" data-id="${r.id}"/>`;
+  out += `<text x="${(x1+x2)/2}" y="${H-28}" font-size="11" font-weight="700" fill="#334155" text-anchor="middle">${t.xAxis}</text>`;
+  out += `<text x="15" y="${(y1+y2)/2}" font-size="11" font-weight="700" fill="#334155" text-anchor="middle" transform="rotate(-90 15 ${(y1+y2)/2})">${t.yAxis}</text>`;
+
+  // Compute non-overlapping point coordinates (gentle horizontal jitter for stacked x=8 cluster)
+  const pts = rows.map((r, idx) => {
+    const eff = r.derived.throughput_per_w || 0.1;
+    const sameX = rows.filter(o => o.model_families_supported === r.model_families_supported);
+    const rank = sameX.findIndex(o => o.id === r.id);
+    const jitter = sameX.length > 1 ? ((rank % 3) - 1) * 5.5 : 0;
+    return {
+      r,
+      cx: sx(r.model_families_supported) + jitter,
+      cy: Math.max(y1 + 12, Math.min(y2 - 12, sy(eff))),
+      eff
+    };
   });
+
+  // Connect best-in-class frontier envelope (leftmost reference to top x=8 frontier)
+  const sortedByX = [...pts].sort((a, b) => a.r.model_families_supported - b.r.model_families_supported || b.eff - a.eff);
+  const byX = new Map();
+  sortedByX.forEach(p => { if (!byX.has(p.r.model_families_supported)) byX.set(p.r.model_families_supported, p); });
+  const env = [...byX.values()];
+  if (env.length >= 2) {
+    const pStr = env.map(p => `${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(" ");
+    out += `<polyline points="${pStr}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  }
+
+  // Collision-free callout labels for key points (always show selected + well-separated anchors)
+  const placedLabels = [];
+  const labelOrder = [...pts].sort((a, b) => (b.r.id === selectedId ? 1 : 0) - (a.r.id === selectedId ? 1 : 0) || b.eff - a.eff);
+  labelOrder.forEach(p => {
+    const lbl = SHORT_LABELS[p.r.id] || p.r.design_name;
+    const isRightSide = p.cx > (x1 + x2) * 0.6;
+    const lx = isRightSide ? p.cx - 12 : p.cx + 12;
+    const anchor = isRightSide ? "end" : "start";
+    let ly = p.cy + 3.5;
+    // Check collision against previously placed labels
+    const collides = placedLabels.some(pl => Math.abs(pl.y - ly) < 13 && pl.side === anchor);
+    if (collides) {
+      if (p.r.id === selectedId) {
+        ly = Math.max(y1 + 14, Math.min(y2 - 6, ly - 14));
+      } else {
+        return;
+      }
+    }
+    placedLabels.push({ y: ly, side: anchor });
+    const fw = p.r.id === selectedId ? "700" : "600";
+    const fc = p.r.id === selectedId ? "#0f172a" : "#475569";
+    out += `<line x1="${p.cx.toFixed(1)}" y1="${p.cy.toFixed(1)}" x2="${(isRightSide ? lx + 3 : lx - 3).toFixed(1)}" y2="${(ly - 3).toFixed(1)}" stroke="#cbd5e1" stroke-width="0.9"/>`;
+    out += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="9.4" font-weight="${fw}" fill="${fc}" text-anchor="${anchor}">${lbl}</text>`;
+  });
+
+  // Draw dots on top
+  pts.forEach(p => {
+    const col = FAM_COLORS[p.r.family] || "#2563eb";
+    const isSel = p.r.id === selectedId;
+    if (isSel) out += `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="11.5" fill="${col}" opacity="0.22"/>`;
+    out += `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${isSel ? 6.8 : 5.4}" fill="${col}" stroke="${isSel ? '#0f172a' : '#ffffff'}" stroke-width="1.8" style="cursor:pointer" data-id="${p.r.id}"/>`;
+  });
+
+  // Compact bottom color legend inside SVG
+  const legItems = [["LLM W4","#059669"],["CNN","#2563eb"],["ViT/Audio","#7c3aed"],["SSM W4","#d97706"],["Diffusion","#e11d48"]];
+  let lx = 66;
+  legItems.forEach(([name, col]) => {
+    out += `<circle cx="${lx}" cy="${H-10}" r="3.8" fill="${col}"/>`;
+    out += `<text x="${lx+7}" y="${H-6.5}" font-size="9.5" font-weight="600" fill="#475569">${name}</text>`;
+    lx += name.length * 5.8 + 26;
+  });
+
   svg.innerHTML = out;
   svg.querySelectorAll("circle[data-id]").forEach(c => {
     c.addEventListener("click", () => { selectedId = c.getAttribute("data-id"); renderLeaderboard(); });
@@ -505,14 +679,18 @@ function renderScatter(rows) {
 }
 
 function renderDetail(e) {
+  const t = I18N[lang];
   const box = document.getElementById("detailBox");
-  if (!e) { box.textContent = "No matching submissions."; return; }
+  if (!e) { box.textContent = t.noMatch; return; }
   const r = e.resources;
-  const rec = e.receipt_path ? `<div><strong>Raw Receipt:</strong> <code>benchmarks/${e.receipt_path}</code></div><div><strong>SHA-256:</strong> <code>${e.receipt_sha256}</code></div>` : `<div><strong>Citation:</strong> ${e.citation || "Published reference"}</div>`;
+  const rec = e.receipt_path
+    ? `<div><strong>${t.rawReceipt}:</strong> <code>benchmarks/${e.receipt_path}</code></div>
+       <div style="margin-top:4px"><strong>${t.sha256}:</strong><span class="sha-pill">${e.receipt_sha256}</span></div>`
+    : `<div><strong>${t.citation}:</strong> ${e.citation || t.pubRef}</div>`;
   box.innerHTML = `<div style="font-weight:800;color:#0f172a;margin-bottom:4px">${e.design_name} · ${e.workload}</div>
-    <div><strong>Resources:</strong> ${r.lut.toLocaleString()} LUT (${e.derived.lut_pct}%) · ${r.bram36} BRAM36 (${e.derived.bram_pct}%) · ${r.dsp} DSP (${e.derived.dsp_pct}%) @ ${e.clock_mhz.toFixed(2)} MHz</div>
+    <div><strong>${t.resources}:</strong> ${r.lut.toLocaleString()} LUT (${e.derived.lut_pct}%) · ${r.bram36} BRAM36 (${e.derived.bram_pct}%) · ${r.dsp} DSP (${e.derived.dsp_pct}%) @ ${e.clock_mhz.toFixed(2)} MHz</div>
     ${rec}
-    <div style="margin-top:4px;color:#475569">${e.notes || ""}</div>`;
+    <div style="margin-top:5px;color:#475569">${e.notes || ""}</div>`;
 }
 
 // Filters & sort
@@ -532,12 +710,18 @@ document.querySelectorAll("#vizTabs .pill-tab").forEach(b => b.addEventListener(
   document.getElementById(b.dataset.viz).classList.add("active");
 }));
 
-// Bilingual toggle
-document.getElementById("langBtn").addEventListener("click", () => {
-  lang = lang === "en" ? "zh" : "en";
+// Complete bilingual toggle
+function applyLanguage() {
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   document.querySelectorAll("[data-en]").forEach(el => {
     el.textContent = el.getAttribute("data-" + lang);
   });
+  document.getElementById("modalHint").innerHTML = I18N[lang].modalHint;
+  renderLeaderboard();
+}
+document.getElementById("langBtn").addEventListener("click", () => {
+  lang = lang === "en" ? "zh" : "en";
+  applyLanguage();
 });
 
 // Submit modal & live JSON builder
@@ -583,8 +767,8 @@ modal.addEventListener("click", e => { if (e.target === modal) modal.classList.r
 modal.querySelectorAll("input, select").forEach(el => el.addEventListener("input", buildSubmissionJson));
 document.getElementById("copyJsonBtn").addEventListener("click", () => {
   if (navigator.clipboard) navigator.clipboard.writeText(document.getElementById("genJson").textContent);
-  document.getElementById("copyJsonBtn").textContent = "Copied!";
-  setTimeout(() => document.getElementById("copyJsonBtn").textContent = "Copy JSON", 1400);
+  document.getElementById("copyJsonBtn").textContent = I18N[lang].copied;
+  setTimeout(() => { document.getElementById("copyJsonBtn").textContent = I18N[lang].copy; }, 1400);
 });
 
 // Load live leaderboard JSON when served via HTTP(S)

@@ -1,10 +1,24 @@
-# OpenNPU v1.0
+<p align="center">
+  <img src="docs/assets/opennpu_banner.svg" alt="OpenNPU v1.0 — 复旦大学 VIPLAB × StarSilicon" width="100%"/>
+</p>
 
-**全开源通用 FPGA NPU 架构、零特化编译器与 C11 常驻运行时**
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-2563eb.svg" alt="License"/></a>
+  <img src="https://img.shields.io/badge/ZCU102_%E7%9C%9F%E7%A1%85%E7%89%87-139.99%20%2F%20279.97%20MHz-059669.svg" alt="ZCU102 Silicon"/>
+  <img src="https://img.shields.io/badge/%E5%8D%95%E4%BD%8D%E6%B5%81%E9%80%9A%E7%94%A8%E6%80%A7-12_%E6%A8%A1%E5%9E%8B_%C2%B7_8_%E5%A4%A7%E5%AE%B6%E6%97%8F-7c3aed.svg" alt="12 Models 8 Families"/>
+  <img src="https://img.shields.io/badge/DSP_%E5%8D%A0%E7%94%A8-342_DSPs_(13.6%25)-d97706.svg" alt="342 DSPs"/>
+  <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt"><img src="https://img.shields.io/badge/HuggingFace-7--Pack_%E9%A2%84%E7%BC%96%E8%AF%91%E5%8C%85_(4.76_GiB)-f59e0b.svg" alt="HuggingFace Prebuilt"/></a>
+</p>
 
-**由复旦大学 VIPLAB 与 StarSilicon 联合开发** · 主要作者：林言熙（`linyx0714@gmail.com`）
-
-[English README](README.md) · [交互官网与帕累托榜单](docs/index.html) · [微架构规范](docs/architecture.md) · [模型库](docs/model_zoo.md) · [ZCU102 上板指南](docs/zcu102.md)
+<p align="center">
+  <b>由复旦大学 VIPLAB 与 StarSilicon 联合开发</b> · 主要作者：林言熙（<code>linyx0714@gmail.com</code>）<br/>
+  <a href="README.md">English README</a> ·
+  <a href="docs/index.html">交互官网与帕累托榜单</a> ·
+  <a href="docs/architecture.md">微架构规范</a> ·
+  <a href="docs/model_zoo.md">模型库</a> ·
+  <a href="docs/zcu102.md">ZCU102 上板指南</a> ·
+  <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">预编译模型全家桶 (HF)</a>
+</p>
 
 ---
 
@@ -30,7 +44,7 @@
 ### 1. 安装并运行内置离线 Demo（无需 FPGA）
 
 ```bash
-git clone https://github.com/<owner>/OpenNPU.git && cd OpenNPU
+git clone https://github.com/yanxi-lin/OpenNPU.git && cd OpenNPU
 pip install -e ".[host]"
 make build
 
@@ -60,8 +74,8 @@ pip install -e ".[board]"
 make build && make driver
 
 # 拉取经真板签核的 140/280 MHz 比特流与精选预编译包（使用 GitHub Releases 的 SHA256SUMS）
-opennpu fetch --source github --repo <owner>/OpenNPU --pack hardware --sums SHA256SUMS --packs-dir ./prebuilt_packs
-opennpu fetch --source github --repo <owner>/OpenNPU --pack starter --sums SHA256SUMS --packs-dir ./prebuilt_packs
+opennpu fetch --source github --repo yanxi-lin/OpenNPU --pack hardware --sums SHA256SUMS --packs-dir ./prebuilt_packs
+opennpu fetch --source github --repo yanxi-lin/OpenNPU --pack starter --sums SHA256SUMS --packs-dir ./prebuilt_packs
 sudo ./fpga/zcu102/scripts/board_up.sh --execute --owner "$USER"
 opennpu doctor --backend zcu102
 
@@ -96,7 +110,15 @@ sudo ./fpga/zcu102/scripts/board_down.sh --execute
 > **口径说明**：解码 `tok/s` 为实测 7-Bin 硬件核按层数外推投影（不含主机采样与未建图注意力开销）；各模型预编译包分布与上游权重许可详见 [`docs/model_zoo.md`](docs/model_zoo.md) 与 [`docs/third_party_licenses.md`](docs/third_party_licenses.md)。
 
 <p align="center">
-  <img src="docs/assets/visage_silicon_gallery.png" alt="ZCU102 真硅片 Visage-Image 生成人像与 PyTorch FP32 对比" width="82%"/>
+  <img src="docs/assets/fig1_llm_decode_efficiency.png" alt="OpenNPU v1.0 ZCU102 W4-g32 大模型解码吞吐与折叠加速实测" width="96%"/>
+</p>
+
+<p align="center">
+  <img src="docs/assets/fig4_silicon_footprint_accuracy.png" alt="OpenNPU v1.0 13.6% 超低 DSP 占用与 1.017x 真板周期精度" width="96%"/>
+</p>
+
+<p align="center">
+  <img src="docs/assets/visage_silicon_gallery.png" alt="ZCU102 真硅片 Visage-Image 生成人像与 PyTorch FP32 对比" width="84%"/>
 </p>
 
 ---
