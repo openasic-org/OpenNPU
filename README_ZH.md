@@ -41,6 +41,8 @@
 
 ## 5 分钟快速开始
 
+[无板卡仿真指南：编译自己的模型并与 PyTorch FP32 对比](docs/simulation.md)
+
 ### 1. 安装、验证与无板卡仿真（无需 FPGA）
 
 > **运行环境说明**：Linux（Ubuntu 22.04/24.04）原生支持全栈流程。**Windows 用户**可在原生 PowerShell 直接运行 `opennpu compile` 与 `opennpu verify`；如需运行 C11 运行时（`make build`）、`--backend mock` 与 Verilator RTL 周期精确仿真，推荐使用 **WSL2（Ubuntu）** 或 Linux Docker 容器，体验与 Linux 完全一致。

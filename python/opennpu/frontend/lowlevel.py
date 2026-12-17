@@ -1219,6 +1219,7 @@ class BatchRowBroadcastOp:
     a_dtype: str
     b_dtype: str
     b_layout: str = 'head_major'  # 'head_major' [B, C] or 'token_major' [1, B*C]
+    row_scalar: bool = False
 
 
 def lower_batch_row_broadcast(
@@ -1235,9 +1236,11 @@ def lower_batch_row_broadcast(
     c_eb = ELEMENT_BYTES[op.output.dtype]
     b_cnt, rpb, cols = op.batch, op.rows_per_batch, op.cols
     a_rb, b_rb, c_rb = a_eb * cols, b_eb * cols, c_eb * cols
+    if op.row_scalar:
+        b_rb = 16  # first FP32 lane of each logical row
     y_val = storage.allocate(b_cnt * rpb, c_rb)
 
-    b_sz = align(b_rb, 64)
+    b_sz = align(b_rb * (rpb if op.row_scalar else 1), 64)
     a_sz = align(rpb * a_rb, 64)
     c_sz = align(rpb * c_rb, 64)
     b_off = a_sz
@@ -1246,10 +1249,13 @@ def lower_batch_row_broadcast(
     if peak_x <= CAPACITY['X0']:
         chunk_r = rpb
     else:
-        avail = CAPACITY['X0'] - b_sz - 128
-        if avail < a_rb + c_rb:
+        avail = CAPACITY['X0'] - (0 if op.row_scalar else b_sz) - 192
+        row_bytes = a_rb + c_rb + (b_rb if op.row_scalar else 0)
+        if avail < row_bytes:
             raise ValueError('BatchRowBroadcastOp single row exceeds X0 capacity')
-        max_r = avail // (a_rb + c_rb)
+        max_r = avail // row_bytes
+        if op.row_scalar:
+            b_sz = align(max_r * b_rb, 64)
         chunk_r = (max_r // 8) * 8 if max_r >= 8 else max_r
         a_sz = align(chunk_r * a_rb, 64)
         c_sz = align(chunk_r * c_rb, 64)
@@ -1270,17 +1276,24 @@ def lower_batch_row_broadcast(
         g = f'X{s_idx % 2}' if use_pingpong else 'X0'
         ht = f'{tag}.h{h}' if chunk_r == rpb else f'{tag}.h{h}.r{r0}'
         a_h = a_val.row_slice(h * rpb + r0, cur_r)
-        b_h = _batch_slice(b_val, h, b_cnt, 1, b_rb, op.b_layout)
+        b_h = (b_val.row_slice(h * rpb + r0, cur_r) if op.row_scalar
+               else _batch_slice(b_val, h, b_cnt, 1, b_rb, op.b_layout))
         y_h = y_val.row_slice(h * rpb + r0, cur_r)
         commands.append(dma_rows(f'{ht}.a', group=g, sram=0, ddr=a_h.address,
                                  rows=cur_r, row_bytes=a_rb, sram_pitch=a_rb, ddr_pitch=a_h.pitch))
-        commands.append(dma_transfer(f'{ht}.b', group=g, sram=b_off, ddr=b_h.address, size=b_rb))
-        commands.append(broadcast_bias(
-            f'{ht}.op', group=g, rows=cur_r, columns=cols,
-            a=0, bias=b_off, c=c_off, a_stride=a_rb, b_stride=0, c_stride=c_rb,
-            bf16=(op.output.dtype == 'bf16'), multiply=(op.kind == 'mul'),
-            a_bf16=(op.a_dtype == 'bf16'), b_bf16=(op.b_dtype == 'bf16'),
-        ))
+        commands.append(dma_rows(f'{ht}.b', group=g, sram=b_off, ddr=b_h.address,
+                                 rows=cur_r if op.row_scalar else 1, row_bytes=b_rb,
+                                 sram_pitch=b_rb, ddr_pitch=b_h.pitch))
+        # The OP21 scalar lane is loaded once before LOOP0. Bind a new
+        # scalar for each row, sharing the tiled DMA transfers.
+        for row in range(cur_r if op.row_scalar else 1):
+            commands.append(broadcast_bias(
+                f'{ht}.op{row}', group=g, rows=1 if op.row_scalar else cur_r, columns=cols,
+                a=row * a_rb, bias=b_off + row * b_rb, c=c_off + row * c_rb,
+                a_stride=a_rb, c_stride=c_rb, row_scalar=op.row_scalar,
+                bf16=(op.output.dtype == 'bf16'), multiply=(op.kind == 'mul'),
+                a_bf16=(op.a_dtype == 'bf16'), b_bf16=(op.b_dtype == 'bf16'),
+            ))
         st = dma_rows(f'{ht}.st', group=g, sram=c_off, ddr=y_h.address,
                       rows=cur_r, row_bytes=c_rb, sram_pitch=c_rb, ddr_pitch=y_h.pitch, store=True)
         if use_pingpong:
@@ -5190,18 +5203,28 @@ class VpuUnaryOp:
     """Programmable `hardware/v10` VPU 1D unary operator lowered directly to `VSTREAM II=1` `OP20+OP21`."""
     inputs: tuple[str, ...]
     output: Tensor
-    mode: str  # 'relu' | 'leaky_relu' | 'clamp' | 'exp' | 'softplus' | 'hardswish' | 'mish'
+    mode: str  # 'relu' | 'leaky_relu' | 'clamp' | 'exp' | 'softplus' | 'hardsigmoid' | 'hardswish' | 'mish'
     alpha: float = 0.01
     lo: float | None = None
     hi: float | None = None
     bf16_in: bool = False
     bf16_out: bool = False
+    beta: float = 0.5
+
+
+def unary_math(x, mode):
+    import math
+    if mode == 'erf':
+        return np.vectorize(math.erf, otypes=[np.float32])(x)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        return getattr(np, mode)(x)
 
 
 def eval_vpu_unary(
     src_arr: np.ndarray,
     *,
     mode: str,
+    beta: float = 0.5,
     alpha: float = 0.01,
     lo: float | None = None,
     hi: float | None = None,
@@ -5226,6 +5249,8 @@ def eval_vpu_unary(
             y = np.minimum(y, np.float32(hi))
     elif mode == 'exp':
         y = np.exp(np.clip(x, -80.0, 80.0)).astype(np.float32)
+    elif mode in ('abs', 'sqrt', 'square', 'reciprocal', 'erf'):
+        y = unary_math(x, mode)
     elif mode == 'rsqrt':
         # Signed-zero preserving IEEE-754 domain matching `device_vpu_sfu8_bram.sv:195-199,360-363`
         # (`OP_RSQRT`: x<0 -> NaN, +0.0 -> +Inf, -0.0 -> -Inf, +Inf -> +0.0).
@@ -5235,6 +5260,8 @@ def eval_vpu_unary(
         # Overflow-safe softplus matching VSTREAM SFU(EXP+LOG2) path (FP32 exp finite up to ~88.7)
         xc = np.minimum(x, np.float32(80.0))
         y = np.where(x > 80.0, x, np.log1p(np.exp(np.clip(xc, -80.0, 80.0)))).astype(np.float32)
+    elif mode == 'hardsigmoid':
+        y = np.clip(x * np.float32(alpha) + np.float32(beta), np.float32(0), np.float32(1))
     elif mode == 'hardswish':
         y = (x * np.clip(x + np.float32(3.0), np.float32(0.0), np.float32(6.0)) * np.float32(1.0 / 6.0)).astype(np.float32)
     elif mode == 'mish':
@@ -5259,6 +5286,7 @@ def build_v10_vstream_unary_imem(
     *,
     bf16_in: bool = False,
     bf16_out: bool = False,
+    beta: float = 0.5,
     alpha: float = 0.01,
     lo: float | None = None,
     hi: float | None = None,
@@ -5266,7 +5294,7 @@ def build_v10_vstream_unary_imem(
 ) -> tuple[tuple[int, ...], dict[str, Any]]:
     """Emit compact `VSTREAM II=1` 64-bit VPU IMEM microprogram for programmable 1D unary ops.
 
-    When `use_pwl64=True` (default for `hardware/packed`), `softplus`, `mish`, `hardswish`,
+    When `use_pwl64=True` (default for `hardware/packed`), `softplus`, `mish`,
     `quickgelu`, `softcap30`, `softcap50` emit the single-pass `II=1` 64-entry programmable
     PWL LUT microkernel (`OP_VPU_LOAD_PWL`, `ACT mode = 6`, 98.7% efficiency, CosSim >= 0.999999!).
     """
@@ -5274,7 +5302,7 @@ def build_v10_vstream_unary_imem(
     from opennpu.lowering.vpu_microcode import (
         PWL64_UNARY_PROFILES,
         VCHAIN_A_ACT,
-        VCHAIN_A_ADD,
+        VCHAIN_A_ADD, VCHAIN_A_SQR, VCHAIN_B_ACT, VPU_HW_SFU_RECIP,
         VCHAIN_A_BYPASS,
         VCHAIN_A_MUL,
         VCHAIN_A_SFU,
@@ -5358,22 +5386,39 @@ def build_v10_vstream_unary_imem(
         a.loop_begin(0, 1)
         a.vchain_run(agu_dst=3, src0=0, src2=2)
         a.loop_end(0)
-    elif mode == 'exp':
-        a.vchain_cfg(
-            stage_a=VCHAIN_A_SFU, stage_b=VCHAIN_B_BYPASS, stage_c=VCHAIN_C_BYPASS,
-            s0_src=s0_in, s1_src=VCHAIN_S1_NONE, s2_src=VCHAIN_S2_NONE,
-            sfu_act_subop=VPU_HW_SFU_EXP, sink_vst=vst_out,
-        )
+    elif mode in ('exp', 'rsqrt', 'sqrt', 'reciprocal', 'square'):
+        # sqrt(x) = reciprocal(rsqrt(x)), including +0. Avoid the 0 * Inf case.
+        sfu = {'exp': VPU_HW_SFU_EXP, 'rsqrt': VPU_HW_SFU_RSQRT,
+               'sqrt': VPU_HW_SFU_RSQRT, 'reciprocal': VPU_HW_SFU_RECIP}
         a.loop_begin(0, 1)
-        a.vchain_run(agu_dst=3, src0=0)
+        for index in range(2 if mode == 'sqrt' else 1):
+            intermediate = mode == 'sqrt' and index == 0
+            a.vchain_cfg(
+                stage_a=VCHAIN_A_SQR if mode == 'square' else VCHAIN_A_SFU,
+                stage_b=VCHAIN_B_BYPASS, stage_c=VCHAIN_C_BYPASS,
+                s0_src=VCHAIN_S0_RB if index else s0_in, s1_src=VCHAIN_S1_NONE, s2_src=VCHAIN_S2_NONE,
+                sfu_act_subop=VPU_HW_SFU_RECIP if index else sfu.get(mode, 0),
+                tap_rb=VCHAIN_RB_AFTER_A if intermediate else VCHAIN_RB_NONE,
+                sink_vst=VCHAIN_VST_NONE if intermediate else vst_out,
+            )
+            a.vchain_run(agu_dst=3, src0=0)
         a.loop_end(0)
-    elif mode == 'rsqrt':
-        a.vchain_cfg(
-            stage_a=VCHAIN_A_SFU, stage_b=VCHAIN_B_BYPASS, stage_c=VCHAIN_C_BYPASS,
-            s0_src=s0_in, s1_src=VCHAIN_S1_NONE, s2_src=VCHAIN_S2_NONE,
-            sfu_act_subop=VPU_HW_SFU_RSQRT, sink_vst=vst_out,
-        )
+    elif mode == 'erf':
+        # Odd cubic tanh approximation, obtained by rescaling GELU's argument.
+        a.smovi(2, 2.0 / math.sqrt(math.pi))
+        a.smovi(3, 4.0 * 0.044715 / math.sqrt(math.pi))
         a.loop_begin(0, 1)
+        a.vchain_cfg(
+            stage_a=VCHAIN_A_SQR, stage_b=VCHAIN_B_FMA_S1_S2, stage_c=VCHAIN_C_BYPASS,
+            s0_src=s0_in, s1_src=VCHAIN_S1_SRF, s2_src=VCHAIN_S2_SRF,
+            tap_rb=VCHAIN_RB_AFTER_C, sink_vst=VCHAIN_VST_NONE,
+        )
+        a.vchain_run(agu_dst=3, src0=0, src1=3, src2=2)
+        a.vchain_cfg(
+            stage_a=VCHAIN_A_MUL, stage_b=VCHAIN_B_ACT, stage_c=VCHAIN_C_BYPASS,
+            s0_src=s0_in, s1_src=VCHAIN_S1_RB, s2_src=VCHAIN_S2_NONE,
+            sfu_act_subop=VPU_HW_ACT_TANH, sink_vst=vst_out,
+        )
         a.vchain_run(agu_dst=3, src0=0)
         a.loop_end(0)
     elif mode == 'clamp':
@@ -5422,7 +5467,8 @@ def build_v10_vstream_unary_imem(
             a.loop_begin(0, 1)
             a.vchain_run(agu_dst=3, src0=0)
             a.loop_end(0)
-    elif mode == 'leaky_relu':
+    elif mode in ('leaky_relu', 'abs'):
+        alpha = -1.0 if mode == 'abs' else alpha
         # Exact II=1 using ONLY AGU0 (VLD0) + RowBuf: leaky_relu(x) = x + (alpha - 1) * min(x, 0)
         a.smovi(2, 0.0)
         a.smovi(3, float(alpha) - 1.0)
@@ -5446,7 +5492,29 @@ def build_v10_vstream_unary_imem(
         )
         a.vchain_run(agu_dst=3, src0=0)
         a.loop_end(0)
+    elif mode == 'hardsigmoid':
+        # Keep the affine result in the FP32 row buffer through both bounds.
+        for reg, value in enumerate((alpha, beta, 0.0, 1.0), start=2):
+            a.smovi(reg, value)
+        a.loop_begin(0, 1)
+        a.vchain_cfg(
+            stage_a=VCHAIN_A_MUL, stage_b=VCHAIN_B_ADD_S2, stage_c=VCHAIN_C_BYPASS,
+            s0_src=s0_in, s1_src=VCHAIN_S1_SRF, s2_src=VCHAIN_S2_SRF,
+            tap_rb=VCHAIN_RB_AFTER_C, sink_vst=VCHAIN_VST_NONE,
+        )
+        a.vchain_run(agu_dst=3, src0=0, src1=2, src2=3)
+        for stage, reg in ((VCHAIN_C_MAX_S2, 4), (VCHAIN_C_MIN_S2, 5)):
+            a.vchain_cfg(
+                stage_a=VCHAIN_A_BYPASS, stage_b=VCHAIN_B_BYPASS, stage_c=stage,
+                s0_src=VCHAIN_S0_RB, s1_src=VCHAIN_S1_NONE, s2_src=VCHAIN_S2_SRF,
+                tap_rb=VCHAIN_RB_AFTER_C if reg == 4 else VCHAIN_RB_NONE,
+                sink_vst=VCHAIN_VST_NONE if reg == 4 else vst_out,
+            )
+            a.vchain_run(agu_dst=3, src0=0, src2=reg)
+        a.loop_end(0)
     elif mode == 'hardswish':
+        # PWL interpolation has a nonzero intercept at zero. Small signals
+        # need FP32 arithmetic and a single optional BF16 rounding at store.
         # Exact 3-pass II=1 using ONLY AGU0 (VLD0) + RowBuf: hardswish(x) = x * min(max(x + 3, 0), 6) * (1/6)
         a.smovi(2, 3.0)
         a.smovi(3, 0.0)
@@ -5547,15 +5615,17 @@ def lower_vpu_unary(
     rows, cols = op.output.shape
     in_elem_b = 2 if op.bf16_in else 4
     out_elem_b = 2 if op.bf16_out else 4
-    in_row_b = align(cols * in_elem_b, 16)
     out_row_b = align(cols * out_elem_b, 16)
-    is_pwl = bool(use_pwl64 and op.mode in PWL64_UNARY_PROFILES)
-    if (not is_pwl) and cols > 4096 and op.mode in ('clamp', 'leaky_relu', 'hardswish', 'softplus', 'mish'):
-        raise UnsupportedGraph(f'VpuUnaryOp {op.mode} cols={cols} exceeds 4096-elem RowBuf limit')
+    # With dimension override, VLD masks the table loads at cfg_cols too.
+    # Every one of the 64 entries must be readable before launching ACT.
+    is_pwl = bool(use_pwl64 and cols >= 64 and op.mode in PWL64_UNARY_PROFILES)
+    # Split long rows into independent vector strips. Preserve the DDR
+    # pitches of the original tensor, including the final partial strip.
+    strip = min(cols, 4096) if not is_pwl else cols
 
     words, _ = build_v10_vstream_unary_imem(
         op.mode, bf16_in=op.bf16_in, bf16_out=op.bf16_out,
-        alpha=op.alpha, lo=op.lo, hi=op.hi, use_pwl64=is_pwl,
+        alpha=op.alpha, beta=op.beta, lo=op.lo, hi=op.hi, use_pwl64=is_pwl,
     )
     imem_raw = b''.join(struct.pack('<Q', int(w)) for w in words)
     pad = (-len(imem_raw)) % 16
@@ -5575,9 +5645,13 @@ def lower_vpu_unary(
     y_val = DDRValue(storage, y_addr, rows, out_row_b, out_row_b)
 
     cap = min(CAPACITY['X0'], CAPACITY['X1']) - tbl_reserve
-    tile_rows = max(1, min(rows, cap // max(1, in_row_b + out_row_b)))
-    while tile_rows > 1 and align(tile_rows * in_row_b, 64) + align(tile_rows * out_row_b, 64) > cap:
+    strip_in = align(strip * in_elem_b, 16)
+    strip_out = align(strip * out_elem_b, 16)
+    tile_rows = min(rows, cap // (strip_in + strip_out))
+    while tile_rows > 1 and align(tile_rows * strip_in, 64) + align(tile_rows * strip_out, 64) > cap:
         tile_rows -= 1
+    if tile_rows < 1:
+        raise UnsupportedGraph(f'VpuUnaryOp {op.mode} row exceeds SRAM capacity')
     n_tiles = (rows + tile_rows - 1) // tile_rows
 
     ld_name = f'{op.output.name}.vpu_ld_imem'
@@ -5592,23 +5666,27 @@ def lower_vpu_unary(
             commands.append(dma_transfer(f'{op.output.name}.pwl_x1', group='X1', sram=0, ddr=tbl_ddr, size=256))
 
     peak_x = tbl_reserve
-    for ti, r0 in enumerate(range(0, rows, tile_rows)):
+    tiles = ((r, c) for r in range(0, rows, tile_rows) for c in range(0, cols, strip))
+    for ti, (r0, c0) in enumerate(tiles):
+        width = min(strip, cols - c0)
+        rb_in = align(width * in_elem_b, 16)
+        rb_out = align(width * out_elem_b, 16)
         rc = min(tile_rows, rows - r0)
         grp = 'X0' if (ti & 1) == 0 else 'X1'
-        in_sz = rc * in_row_b
-        out_sz = rc * out_row_b
+        in_sz = rc * rb_in
+        out_sz = rc * rb_out
         in_off = tbl_reserve
         out_off = align(in_off + in_sz, 64)
         peak_x = max(peak_x, out_off + out_sz)
         tag = f'{op.output.name}.u{ti}'
-        if src_val.pitch == in_row_b:
+        if src_val.pitch == rb_in:
             commands.append(dma_transfer(
-                f'{tag}.ld', group=grp, sram=in_off, ddr=src_val.address + r0 * src_val.pitch, size=in_sz,
+                f'{tag}.ld', group=grp, sram=in_off, ddr=src_val.address + r0 * src_val.pitch + c0 * in_elem_b, size=in_sz,
             ))
         else:
             commands.append(dma_rows(
-                f'{tag}.ld', group=grp, sram=in_off, ddr=src_val.address + r0 * src_val.pitch,
-                rows=rc, row_bytes=in_row_b, sram_pitch=in_row_b, ddr_pitch=src_val.pitch,
+                f'{tag}.ld', group=grp, sram=in_off, ddr=src_val.address + r0 * src_val.pitch + c0 * in_elem_b,
+                rows=rc, row_bytes=rb_in, sram_pitch=rb_in, ddr_pitch=src_val.pitch,
             ))
         reads_op21 = (
             (Span(grp, in_off, in_off + in_sz), Span(grp, 0, 256))
@@ -5616,18 +5694,25 @@ def lower_vpu_unary(
         )
         commands.append(make_op21_command(
             f'{tag}.vpu', x_group=grp, start_pc=0, imem_words=len(words),
-            kernel_hash32=k_hash32, rows=rc, cols=cols,
+            kernel_hash32=k_hash32, rows=rc, cols=width,
             reads=reads_op21,
             writes=(Span(grp, out_off, out_off + out_sz),),
-            in_row_stride_bytes=in_row_b, out_row_stride_bytes=out_row_b,
+            in_row_stride_bytes=rb_in, out_row_stride_bytes=rb_out,
             bf16_in=op.bf16_in, bf16_out=op.bf16_out,
             in1_broadcast_row=is_pwl, use_inst_dtype=is_pwl,
             kernel_kind='ACT' if is_pwl else 'CUSTOM', aux_meta=(1 << 26) | (1 << 27),
             after=(ld_name,) if ti == 0 else (),
         ))
-        commands.append(dma_transfer(
-            f'{tag}.st', group=grp, sram=out_off, ddr=y_addr + r0 * out_row_b, size=out_sz, store=True,
-        ))
+        address = y_addr + r0 * out_row_b + c0 * out_elem_b
+        if rb_out == out_row_b:
+            commands.append(dma_transfer(
+                f'{tag}.st', group=grp, sram=out_off, ddr=address, size=out_sz, store=True,
+            ))
+        else:
+            commands.append(dma_rows(
+                f'{tag}.st', group=grp, sram=out_off, ddr=address, rows=rc, row_bytes=rb_out,
+                sram_pitch=rb_out, ddr_pitch=out_row_b, store=True,
+            ))
 
     pages = _pack_pages(commands, page_limit=page_limit, overlap=overlap)
     return pages, y_val, dict(

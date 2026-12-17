@@ -128,6 +128,8 @@ def main(argv=None):
             error=type(exc).__name__, detail=str(exc))
         if isinstance(exc, NumericalMismatch):
             error["measurement"] = exc.measurement
+            if command == "verify" and "models" in exc.measurement:
+                error["verified"] = False
         print(json.dumps(error), file=sys.stderr)
         return 2
     return 0

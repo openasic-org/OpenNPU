@@ -1,4 +1,5 @@
 """Statically bind examples, preflight, and call the shipped importers."""
+from dataclasses import replace
 import importlib.util
 import math
 from pathlib import Path
@@ -74,7 +75,23 @@ def onnx_import(path, inputs, work):
     onnx.checker.check_model(model)
     bound = work / 'bound.onnx'
     onnx.save(onnx.shape_inference.infer_shapes(model), bound)
-    return import_onnx_to_frontend(bound, examples), examples
+    graph = import_onnx_to_frontend(bound, examples)
+    # Exporters use path-like SSA names. Keep external bindings intact, but
+    # give private values portable identifiers before emitting diagnostics.
+    used = set(graph.inputs) | set(graph.constants) | {n.output for n in graph.nodes}
+    names = {}
+    for i, node in enumerate(graph.nodes):
+        if not node.output.isidentifier() or not node.output.isascii():
+            name = f'value_{i}'
+            while name in used:
+                name += '_'
+            names[node.output] = name
+            used.add(name)
+    if names:
+        nodes = [replace(n, inputs=tuple(names.get(x, x) for x in n.inputs),
+                         output=names.get(n.output, n.output)) for n in graph.nodes]
+        graph = replace(graph, nodes=nodes, output=names.get(graph.output, graph.output))
+    return graph, examples
 
 
 def load_module(spec):

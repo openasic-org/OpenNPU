@@ -49,14 +49,18 @@ class Reference:
         dot = float(np.sum(a*b))
         norm = math.sqrt(float(np.sum(a*a)) * float(np.sum(b*b)))
         cosine = max(-1.0, min(1.0, dot/norm)) if norm else None
-        delta = float(np.max(np.abs(a-b)))
+        diff = a - b
+        delta = float(np.max(np.abs(diff)))
+        peak = float(np.max(np.abs(b)))
+        rmse = math.sqrt(float(np.mean(diff * diff)))
+        psnr = 20 * math.log10(peak / rmse) if peak and rmse else ('inf' if not rmse else None)
         passed = exact
         if self.mode == 'cosine':
             # No angle exists at the origin. Only identical bytes pass in this case.
             passed = exact if cosine is None else cosine >= self.min_cosine
             if self.max_abs_diff is not None:
                 passed = passed and delta <= self.max_abs_diff
-        return dict(ref_mode=self.mode, exact=exact, cosine=cosine, max_abs_diff=delta,
+        return dict(ref_mode=self.mode, exact=exact, cosine=cosine, psnr_db=psnr, max_abs_diff=delta,
                     min_cosine=self.min_cosine, max_abs_limit=self.max_abs_diff,
                     mismatches=int(np.count_nonzero(a != b)), elements=a.size, passed=passed)
 

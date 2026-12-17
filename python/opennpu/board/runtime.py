@@ -619,8 +619,14 @@ def pack_input_for_slot(arr: np.ndarray, logical_shape: list[int], slot: dict[st
     if rows * pitch != expected_b:
         raise ValueError(f'Inconsistent slot extent: rows({rows}) * pitch({pitch}) != bytes({expected_b})')
 
-    # Accept ONLY explicit known tensor layouts (4D NCHW -> 2D NHWC, 3D [1,R,C] -> 2D [R,C], 2D [R,C])
-    if len(log_shape) == 4:
+    layout = slot.get('layout')
+    if layout in ('rows', 'nhwc') and len(log_shape) >= 4 and math.prod(log_shape[:-1]) == rows:
+        mat = a.reshape(rows, log_shape[-1])
+    elif layout == 'nct' and len(log_shape) == 3 and log_shape[0] == 1 and log_shape[2] == rows:
+        mat = a[0].T
+    elif layout not in (None, 'nchw'):
+        raise ValueError(f'Invalid input layout {layout} for {log_shape}')
+    elif len(log_shape) == 4:
         if log_shape[0] != 1 or phys_shape[0] != log_shape[2] * log_shape[3]:
             raise ValueError(f'Unsupported 4D input layout: logical={log_shape} physical={phys_shape}')
         _, c, h, w = log_shape
@@ -685,12 +691,23 @@ def unpack_output_bytes(raw_bytes: bytes, task: dict[str, Any]) -> np.ndarray:
     # Strict explicit physical->logical conversion (reject ambiguous 4D physical shapes!)
     if len(phys_shape) != 2:
         raise ValueError(f'Unsupported non-2D physical_output_shape: {phys_shape} (logical={log_shape})')
-    if len(log_shape) == 4:
-        if log_shape[0] != 1 or phys_shape[0] != log_shape[2] * log_shape[3] or phys_shape[1] < log_shape[1]:
-            raise ValueError(f'Invalid 4D output layout: logical={log_shape} physical={phys_shape}')
-        _, c, h, w = log_shape
+    if 'output_layout' in task:
+        if (task['output_layout'] != 'rows' or len(log_shape) < 4 or 'spatial_output_shape' in task
+                or math.prod(log_shape[:-1]) != phys_shape[0] or log_shape[-1] > phys_shape[1]):
+            raise ValueError(f'Invalid row-major output layout {log_shape} for {phys_shape}')
+        out = np.ascontiguousarray(phys[:, :log_shape[-1]].reshape(log_shape), dtype=np.float32)
+    elif 'spatial_output_shape' in task or len(log_shape) == 4:
+        spatial = _req_int_list(task.get('spatial_output_shape', log_shape),
+                                'spatial_output_shape', non_empty=True, min_val=1)
+        if (len(spatial) != 4 or spatial[0] != 1 or phys_shape[0] != spatial[2] * spatial[3]
+                or phys_shape[1] < spatial[1] or math.prod(spatial) != math.prod(log_shape)
+                or ('spatial_output_shape' in task and not
+                    (len(log_shape) == 2 or (len(log_shape) == 3 and log_shape[0] == 1)))):
+            raise ValueError(f'Invalid spatial output layout: {spatial} -> {log_shape}, physical={phys_shape}')
+        # Remove per-pixel channel padding before the logical CHW reshape.
+        _, c, h, w = spatial
         nhwc = phys[:, :c].reshape(1, h, w, c)
-        out = np.ascontiguousarray(np.transpose(nhwc, (0, 3, 1, 2)), dtype=np.float32)
+        out = np.ascontiguousarray(nhwc.transpose(0, 3, 1, 2), dtype=np.float32).reshape(log_shape)
     elif len(log_shape) == 3:
         if log_shape[0] != 1 or phys_shape[0] != log_shape[1] or phys_shape[1] < log_shape[2]:
             raise ValueError(f'Invalid 3D output layout: logical={log_shape} physical={phys_shape}')

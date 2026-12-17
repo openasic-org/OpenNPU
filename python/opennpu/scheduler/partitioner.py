@@ -5,6 +5,7 @@ No model identifiers, tensor values or saved images influence cut selection.
 """
 from dataclasses import replace
 from pathlib import Path
+import math
 import shutil
 import tempfile
 
@@ -37,24 +38,54 @@ def candidates(nodes, start, stop, users):
         live.add(nodes[i].output)
         if len(live) == 1:
             result.append(i + 1)
+    # A narrow join immediately before a pointwise projection can bind
+    # the next stage's padded K directly, avoiding a device concat of zeros.
+    first = nodes[start]
+    if (start + 1 in result and start + 1 < stop and first.op in ('add', 'mul')
+            and len(first.shape) == 4 and first.shape[1] % 32
+            and nodes[start + 1].op == 'conv2d' and nodes[start + 1].inputs[0] == first.output
+            and nodes[start + 1].shape[2:] == first.shape[2:]):
+        return [result[0], *reversed(result[1:])]
     return result[::-1]
 
 
-def flatten_pointwise(cut, incoming):
-    # A pointwise island after spatial operators loses the conv-specific NCHW
-    # marker. Preserve the same H*W by C layout on both sides of such a cut.
-    import numpy as np
-    shape = tuple(cut.nodes[-1].shape)
-    allowed = {'relu','silu','add','mul','neg','sigmoid','tanh','gelu_erf','gelu_tanh'}
-    if (len(shape) != 4 or shape[0] != 1 or cut.constants or
-            any(n.op not in allowed or tuple(n.shape) != shape for n in cut.nodes)
-            or any(tuple(v.shape) != shape for v in incoming.values())):
-        return cut, incoming, None
-    flat = (shape[2]*shape[3],shape[1])
-    graph = replace(cut, inputs={k:(flat,dt) for k,(_,dt) in cut.inputs.items()},
-                    nodes=[replace(n, shape=flat) for n in cut.nodes])
-    return graph, {k:np.ascontiguousarray(v.transpose(0,2,3,1).reshape(flat))
-                   for k,v in incoming.items()}, list(shape)
+def tensor_layouts(graph, nodes):
+    """Carry channel order through cuts, including ambiguous square and 1x1 tensors."""
+    layouts = {}
+    shapes = {k: shape for k, (shape, _) in graph.inputs.items()}
+    for node in nodes:
+        shapes[node.output] = node.shape
+        if not node.inputs:
+            continue
+        src = node.inputs[0]
+        perm = tuple(node.attrs.get('perm', ()))
+        if node.op == 'conv1d':
+            layouts[src] = layouts[node.output] = 'nct'
+        elif node.op in ('conv2d', 'maxpool2d', 'avgpool2d', 'nearest_nchw', 'groupnorm'):
+            layouts[src] = layouts[node.output] = 'nchw'
+        elif node.op == 'mean' and len(shapes.get(src, ())) == 4 and {
+                d % 4 for d in node.attrs.get('dims', ())} == {2, 3}:
+            layouts[src] = 'nchw'
+            if len(node.shape) == 4:
+                layouts[node.output] = 'nchw'
+        elif perm in ((0, 2, 3, 1), (0, 3, 1, 2)):
+            layouts[src], layouts[node.output] = (('nchw', 'nhwc') if perm[-1] == 1
+                                                 else ('nhwc', 'nchw'))
+        elif len(node.shape) >= 4:
+            layouts[node.output] = next((layouts[x] for x in node.inputs if x in layouts), 'rows')
+        elif len(node.shape) == 3 and layouts.get(src) == 'nct' and node.op != 'transpose':
+            layouts[node.output] = 'nct'
+    for name, (shape, _) in graph.inputs.items():
+        if len(shape) == 4 and name not in layouts:
+            # A standalone image or channel affine has the deployment NCHW default.
+            image = all(n.op not in ('expand', 'repeat_interleave', 'attention', 'matmul', 'linear')
+                        for n in nodes)
+            layouts[name] = 'nchw' if image else 'rows'
+    for node in nodes:
+        if (len(node.shape) == 4 and node.op != 'transpose'
+                and any(layouts.get(i) == 'nchw' for i in node.inputs)):
+            layouts[node.output] = 'nchw'
+    return layouts
 
 
 def _stage_reference(cut, incoming, weight_quant, precision):
@@ -67,14 +98,16 @@ def _stage_reference(cut, incoming, weight_quant, precision):
         device_keep_matmul_fp32_out=should_keep_matmul_fp32_out(
             hw_profile=DEFAULT_PROFILE, v9_precision=precision),
     )
-    return evaluate_exact_reference(graph).tobytes()
+    return evaluate_exact_reference(graph, int8=precision == 'int8').tobytes()
 
 
 def compile_stages(graph, inputs, out, args):
     from opennpu.verifier.symmem import FormalVerificationError
     from opennpu.lowering.driver import compile_frontend_graph
     from opennpu.frontend.canonical import FrontendGraph
+    from opennpu.frontend.ops import Diagnostic
     nodes = live_graph(graph)
+    layouts = tensor_layouts(graph, nodes)
     users = {name: i for i, node in enumerate(nodes) for name in node.inputs}
     users[graph.output] = len(nodes)
     shapes = dict(graph.inputs)
@@ -108,8 +141,8 @@ def compile_stages(graph, inputs, out, args):
             incoming = {mapping[x]: values[x] for x in boundary}
             cut = FrontendGraph({mapping[x]: shapes[x] for x in boundary}, params,
                                 [replace(n, inputs=tuple(mapping.get(x, x) for x in n.inputs))
-                                 for n in group], result, graph.source_frontend)
-            cut, incoming, spatial = flatten_pointwise(cut, incoming)
+                                 for n in group], result, graph.source_frontend,
+                                {mapping[x]: layouts[x] for x in boundary if x in layouts})
             with tempfile.TemporaryDirectory(dir=out) as temp:
                 built = Path(temp)
                 try:
@@ -127,17 +160,21 @@ def compile_stages(graph, inputs, out, args):
                     # Restore the graph rank when it matches a runtime layout.
                     shape = list(group[-1].shape)
                     logical = task['logical_output_shape']
-                    if len(shape) == 3 and shape[0] == 1 and shape[1:] == logical:
-                        task['logical_output_shape'] = shape
-                    elif (len(shape) == 4 and shape[0] == 1 and
-                          [shape[2]*shape[3], shape[1]] == logical):
-                        task['logical_output_shape'] = shape
-                    elif shape and shape != logical:
+                    layout = layouts.get(result)
+                    if layout == 'nct':
+                        flat = [shape[2], shape[1]]
+                        task['spatial_output_shape'] = [1, shape[1], 1, shape[2]]
+                    elif layout == 'nchw':
+                        flat = [shape[2] * shape[3], shape[1]]
+                    elif len(shape) >= 4:
+                        flat = [math.prod(shape[:-1]), shape[-1]]
+                        task['output_layout'] = 'rows'
+                    else:
+                        flat = shape[1:] if len(shape) == 3 and shape[0] == 1 else shape
+                    if shape and flat != logical:
                         raise ValueError(f'unsupported output layout {logical} for {shape}')
-                    if spatial:
-                        for item in task['inputs']:
-                            item['logical_shape'] = spatial
-                    if spatial or task['logical_output_shape'] != logical:
+                    if shape and shape != logical:
+                        task['logical_output_shape'] = shape
                         dump(built / 'task.json', task)
                     if task['image_bytes'] > args.max_stage_bytes:
                         raise ValueError(f"image {task['image_bytes']} exceeds --max-stage-bytes")
@@ -152,6 +189,8 @@ def compile_stages(graph, inputs, out, args):
                     output = unpack(reference, task)
                 except (ValueError, RuntimeError, OverflowError, KeyError, IndexError, AssertionError,
                         NotImplementedError, TypeError, FormalVerificationError) as exc:
+                    if isinstance(exc, Diagnostic) and args.partition == 'single':
+                        raise
                     failures.append(f'{start}:{end} {type(exc).__name__} {str(exc)[:400]}')
                     continue
                 dest = out / 'stages' / stage_id

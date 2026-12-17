@@ -1036,7 +1036,7 @@ def compile_frontend_graph(
 
     expected_sha256 = None
     if emit_reference:
-        expected_arr = evaluate_exact_reference(canonical)
+        expected_arr = evaluate_exact_reference(canonical, int8=v9_precision == 'int8')
         expected_bytes = np.ascontiguousarray(expected_arr).tobytes()
         if len(expected_bytes) != program.output_bytes:
             raise ValueError(
@@ -1099,6 +1099,7 @@ def compile_frontend_graph(
             slots.append(
                 dict(
                     canonical_name=cname,
+                    **({'layout': fgraph.input_layouts[fname]} if fname in fgraph.input_layouts else {}),
                     dtype=t_canon.dtype if t_canon is not None else fdtype,
                     address=addrs[0],
                     addresses=addrs,
@@ -1152,6 +1153,8 @@ def compile_frontend_graph(
         signed_shell_hz=shell_hz,
         inputs=input_descriptors,
     )
+    if canonical.spatial_output_shape is not None:
+        task['spatial_output_shape'] = list(canonical.spatial_output_shape)
     if r4_jointslim:
         task['requires_vpu_profile'] = 'r4_jointslim'
     (out_dir / 'task.json').write_text(json.dumps(task, indent=2) + '\n', encoding='utf-8')
@@ -1383,8 +1386,13 @@ def verify_output(
     exp_arr = np.frombuffer(expected, dtype=np_dt).reshape(phys_shape)
     act_arr = np.frombuffer(actual, dtype=np_dt).reshape(phys_shape)
 
-    exp_log = np.ascontiguousarray(exp_arr[:log_shape[0], :log_shape[1]])
-    act_log = np.ascontiguousarray(act_arr[:log_shape[0], :log_shape[1]])
+    def logical(arr):
+        if 'spatial_output_shape' in task or len(log_shape) == 4:
+            _, c, h, w = task.get('spatial_output_shape', log_shape)
+            return np.ascontiguousarray(arr[:, :c].reshape(h, w, c).transpose(2, 0, 1)).reshape(log_shape)
+        return np.ascontiguousarray(arr[:, :log_shape[-1]]).reshape(log_shape)
+
+    exp_log, act_log = logical(exp_arr), logical(act_arr)
 
     phys_exact = bool(actual == expected)
     log_exact = bool(np.array_equal(act_log.view(np.uint8), exp_log.view(np.uint8)))

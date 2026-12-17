@@ -182,14 +182,12 @@ def lower_w4_linear(
     page_limit: int = 256,
     overlap: bool = True,
 ) -> tuple[list[tuple], DDRValue, dict[str, Any]]:
-    """Lower W4LinearOp with W0/W1 double-buffered weight streaming & zero M-padding for M<=4."""
+    """Lower W4LinearOp with double-buffered weights and tile-local M padding."""
     from opennpu.frontend.lowlevel import _pack_pages
 
     m_total = x_val.rows
     k_dim = op.k_dim
     n_dim = op.n_dim
-    if not (m_total <= 4 or m_total % 4 == 0):
-        raise ValueError(f'W4LinearOp requires M<=4 or M%4==0, got M={m_total}')
     in_rb = 2 * k_dim
     out_rb = 4 * n_dim
     storage.require(x_val, m_total, in_rb)
@@ -219,11 +217,14 @@ def lower_w4_linear(
         x_grp = f'X{tile_idx % 2 if overlap else 0}'
         tt = f'{tag}.t{tile_idx}'
 
+        # OP2 masks a single short group. Larger tiles need complete
+        # groups of four. Only the live prefix reaches bias and DDR.
+        pe_rows = cnt if cnt <= 4 else align(cnt, 4)
         s_a = 0
-        s_c = align(s_a + cnt * in_rb, 64)
-        s_b = align(s_c + cnt * out_rb, 64)
+        s_c = align(s_a + pe_rows * in_rb, 64)
+        s_b = align(s_c + pe_rows * out_rb, 64)
         s_y = align(s_b + out_rb, 64) if bias_ddr is not None else s_c
-        need_x = (s_y + cnt * out_rb) if bias_ddr is not None else (s_c + cnt * out_rb)
+        need_x = (s_y + cnt * out_rb) if bias_ddr is not None else s_b
         if need_x > CAPACITY[x_grp]:
             raise ValueError(f'W4LinearOp SRAM workspace {need_x} exceeds {x_grp} capacity')
         peak_x = max(peak_x, need_x)
@@ -233,6 +234,12 @@ def lower_w4_linear(
             ddr=x_val.address + r0 * x_val.pitch,
             rows=cnt, row_bytes=in_rb, sram_pitch=in_rb, ddr_pitch=x_val.pitch,
         ))
+        if pe_rows > cnt:
+            size = (pe_rows - cnt) * in_rb
+            commands.append(dma_transfer(
+                f'{tt}.pad', group=x_grp, sram=s_a + cnt * in_rb,
+                ddr=storage.place(bytes(size)), size=size,
+            ))
         if bias_ddr is not None:
             commands.append(dma_transfer(
                 f'{tt}.b_ld', group=x_grp, sram=s_b, ddr=bias_ddr, size=out_rb,
@@ -245,7 +252,7 @@ def lower_w4_linear(
                 f'{tt}.w{ci}.ld', group=w_grp, sram=0, ddr=w_addr, size=len(ch_bytes),
             ))
             commands.append(device_w4_projection(
-                f'{tt}.w{ci}.pe', m=cnt, n=ch_n, k=k_dim,
+                f'{tt}.w{ci}.pe', m=pe_rows, n=ch_n, k=k_dim,
                 a_group=x_grp, b_group=w_grp, c_group=x_grp,
                 a=s_a, b=0, c=s_c + col_off * 4, c_stride=out_rb, bf16=False,
             ))

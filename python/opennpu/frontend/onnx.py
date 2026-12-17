@@ -290,7 +290,7 @@ def _infer_node_shape(
                 return in0
         return in0 or in1
     if kind in ('Sigmoid', 'Tanh', 'Neg', 'Sqrt', 'Reciprocal', 'Gelu', 'Erf', 'Silu', 'Relu',
-                'Clip', 'LeakyRelu', 'HardSwish', 'Mish', 'Softplus', 'Exp', 'Log',
+                'Clip', 'LeakyRelu', 'HardSigmoid', 'HardSwish', 'Mish', 'Softplus', 'Exp', 'Log',
                 'Softmax', 'LayerNormalization', 'RMSNormalization', 'GroupNormalization',
                 'BatchNormalization', 'Identity', 'Cast', 'Dropout', 'GatherElements'):
         return in0
@@ -690,6 +690,10 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
             alpha_v = float(attrs.get('alpha', 0.01))
             nodes.append(FrontendNode('leaky_relu', (raw_inps[0],), out, shape, 'fp32',
                                       attrs={'negative_slope': alpha_v}))
+        elif kind == 'HardSigmoid':
+            nodes.append(FrontendNode('hardsigmoid', (raw_inps[0],), out, shape, 'fp32',
+                                      attrs={'alpha': float(attrs.get('alpha', 0.2)),
+                                             'beta': float(attrs.get('beta', 0.5))}))
         elif kind == 'HardSwish':
             nodes.append(FrontendNode('hardswish', (raw_inps[0],), out, shape, 'fp32'))
         elif kind == 'Mish':
@@ -772,6 +776,16 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                 else:
                     nodes.append(FrontendNode('transpose', inps, out, shape, 'fp32', attrs={'perm': perm}))
                     transpose_cse[(inps[0], perm)] = out
+        elif kind == 'Abs':
+            nodes.append(FrontendNode('abs', inps, out, shape, 'fp32'))
+        elif kind == 'Tile':
+            # Exporters insert a singleton repetition axis before merging KV heads.
+            source = shapes.get(inps[0], ())
+            repeats = tuple(constants[inps[1]].reshape(-1)) if inps[1] in constants else ()
+            if (not source or len(source) != len(repeats) or repeats[-1] != 1
+                    or any(r < 1 or (r > 1 and d != 1) for d, r in zip(source, repeats))):
+                raise ValueError('Tile requires static expansion of leading singleton axes')
+            nodes.append(FrontendNode('expand', (inps[0],), out, shape, 'fp32'))
         elif kind == 'Expand':
             nodes.append(FrontendNode('expand', (inps[0],), out, shape, 'fp32'))
         elif kind == 'Flatten':
@@ -958,6 +972,8 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                 }))
             elif len(in_shape) == 3:
                 pads = tuple(int(v) for v in attrs.get('pads', (0, 0)))
+                if auto_pad not in ('NOTSET', 'VALID') or len(pads) != 2 or pads[0] != pads[1]:
+                    raise ValueError('Conv1d requires symmetric explicit padding')
                 nodes.append(FrontendNode('conv1d', inps, out, shape, 'fp32', attrs={
                     'input_len': int(in_shape[2]),
                     'stride': int(strides[0]),

@@ -52,7 +52,18 @@ selection and the binary verifier can still reject the graph.
                        ('torch', 'PyTorch export targets')]:
         text += f'## {title} ({len(cases[key])})\n\n'
         text += ', '.join(f'`{op}`' for op in cases[key]) + '.\n\n'
-    text += """## Numerical and layout boundaries
+    text += """## Standalone operations
+
+* Static KV heads support `repeat_interleave` on a leading axis and `expand` on
+  leading singleton axes. ONNX `Tile` supports the corresponding singleton form.
+* `sqrt`, `rsqrt`, `reciprocal`, `abs`, `erf`, scalar and tensor `div`, and
+  `pow` with exponents 2, 0.5, -0.5 and -1 run on the VPU. Use finite inputs,
+  nonnegative square roots, positive inverse roots and nonzero denominators.
+  The erf kernel uses an odd cubic followed by tanh.
+* Batch-one `Conv1d` uses NCT input and output. `GlobalAveragePool` and
+  `mean(dim=(2,3))` reduce the two spatial dimensions of a batch-one NCHW image.
+
+## Numerical and layout boundaries
 
 * `bf16` selects BF16 matrix operands and FP32 accumulation. FP32 elementwise paths also exist.
 * `int8` sets `v9_precision=int8` (eligible W8A8 matrix operations).
@@ -60,7 +71,7 @@ selection and the binary verifier can still reject the graph.
   Inspect the stage precision, record histogram and image before attributing a speedup.
   The task's legacy numeric contract string alone cannot prove quantization.
 * Supply bounded, static shapes and a single output. Live patching uses FP32 or BF16
-  slots with the runtime's 2-D, batch-one 3-D or NCHW layout rules. Weights are
+  slots with explicit matrix, NCT, NCHW or trailing-feature layout rules. Weights are
   initializers. Only identity casts, Identity and inference Dropout can be aliases.
   TopK, split, normalization, convolution, attention and pooling have attribute,
   shape or fusion restrictions. Constant folding cases require foldable arguments.

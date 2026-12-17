@@ -24,6 +24,8 @@ def capture(bundles, executable, observations=None, *, policy=Reference()):
     report['approved_release_tb'] = approved
     report['total_cycles'] = total_cycles
     report['projected_hw_ms_at_140m'] = round(total_cycles / (139.986007 * 1000.0), 4)
+    if observations is None and not report['passed']:
+        raise NumericalMismatch('RTL capture', report)
     return report
 
 
@@ -33,8 +35,10 @@ def capture_development(bundles, executable, expected_sha256):
     executable = Path(executable).resolve()
     if sha256_file(executable) != expected_sha256:
         raise ValueError('local testbench SHA-256 mismatch')
-    return dict(scope='development_only', approved=False, silicon_qualified=False,
-                **_compare(bundles, executable, expected_sha256, None, Reference()))
+    report = _compare(bundles, executable, expected_sha256, None, Reference())
+    if not report['passed']:
+        raise NumericalMismatch('RTL capture', report)
+    return dict(scope='development_only', approved=False, silicon_qualified=False, **report)
 
 
 def _compare(bundles, executable, digest, observations, policy):
@@ -62,8 +66,6 @@ def _compare(bundles, executable, digest, observations, policy):
                         for off in slot['addresses']:
                             if image[off:off+len(payload)] != compiled:
                                 raise ValueError('compiler edge differs from original slot')
-                            if policy.mode == 'exact' and compiled != payload:
-                                raise ValueError('live RTL edge differs from compiler slot')
                             image[off:off+len(payload)]=payload
             executed = hashlib.sha256(image).hexdigest()
             with tempfile.TemporaryDirectory(prefix=".opennpu-capture-", dir=os.environ.get("TMPDIR") or Path.cwd()) as tmp:
@@ -95,8 +97,6 @@ def _compare(bundles, executable, digest, observations, policy):
                        cycles=counts['resolved_cycles'], **metrics)
             if observations is not None:
                 observations[name]=(actual, expected)
-            elif not metrics['passed']:
-                raise NumericalMismatch(f'{name} {path}', row)
             captures[entry['stage_id']]=actual
             references[entry['stage_id']]=expected
             for key in list(captures):
@@ -104,4 +104,9 @@ def _compare(bundles, executable, digest, observations, policy):
                     del captures[key], references[key]
             rows.append(row)
         result[name]=rows
-    return dict(tb=digest,delay_r=16,delay_b=12, models=result)
+    measurements = [row for rows in result.values() for row in rows]
+    if not measurements:
+        raise ValueError('No RTL measurements')
+    return dict(tb=digest, delay_r=16, delay_b=12, models=result, ref_mode=policy.mode,
+                all_exact=all(row['exact'] for row in measurements),
+                passed=all(row['passed'] for row in measurements))

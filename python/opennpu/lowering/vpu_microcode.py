@@ -3868,10 +3868,6 @@ PWL64_UNARY_PROFILES: dict[str, dict[str, Any]] = {
         'fn': lambda x: x * math.tanh(math.log1p(math.exp(x))) if x < 20.0 else x,
         'dom_exp': 130, 'out_sh': 5, 'lo_mode': 0, 'hi_mode': 1, 'lo_val': 0.0, 'hi_val': 0.0,
     },
-    'hardswish': {
-        'fn': lambda x: 0.0 if x <= -3.0 else (x if x >= 3.0 else x * (x + 3.0) / 6.0),
-        'dom_exp': 129, 'out_sh': 4, 'lo_mode': 0, 'hi_mode': 1, 'lo_val': 0.0, 'hi_val': 0.0,
-    },
     'quickgelu': {
         'fn': lambda x: x / (1.0 + math.exp(-1.702 * x)) if x > -40.0 else 0.0,
         'dom_exp': 130, 'out_sh': 5, 'lo_mode': 0, 'hi_mode': 1, 'lo_val': 0.0, 'hi_val': 0.0,

@@ -112,11 +112,15 @@ def paired_projection(name, *, m, n, k, a_group, b_group, c_group, a, b, c, c_st
 
 
 def broadcast_bias(name, *, group, rows, columns, a, bias, c, a_stride, c_stride, bf16,
-                   b_stride=0, multiply=False, a_bf16=False, b_bf16=False):
+                   b_stride=0, multiply=False, a_bf16=False, b_bf16=False, row_scalar=False):
     if group not in GROUPS[2:] or not (0 < rows <= 65535 and 0 < columns <= 65535):
         raise ValueError('Invalid COMP group or shape')
     a_physical = ((2 if a_bf16 else 4) * columns+15) & ~15
     b_physical = ((2 if b_bf16 else 4) * columns+15) & ~15
+    if row_scalar:
+        if b_bf16:
+            raise ValueError('Row scalar requires FP32')
+        b_physical = 16
     c_physical = ((2 if bf16 else 4) * columns+15) & ~15
     if not (a_physical <= a_stride < 1 << 20 and c_physical <= c_stride < 1 << 20) or (a_stride | c_stride) % 16:
         raise ValueError('COMP row stride does not cover a physical row')
@@ -128,7 +132,7 @@ def broadcast_bias(name, *, group, rows, columns, a, bias, c, a_stride, c_stride
     if any(max(span.start, output.start) < min(span.end, output.end) for span in (operand_a, operand_b)):
         raise ValueError('COMP output aliases a read operand')
     flags = (int(group == 'X1') | (int(bf16) << 1) | (int(multiply) << 2) |
-             (int(a_bf16) << 3) | (int(b_bf16) << 4))
+             (int(a_bf16) << 3) | (int(b_bf16) << 4) | (int(row_scalar) << 5))
     return TileCommand(name, Engine.COMP, (13, flags, rows, columns, a, bias, c, a_stride, c_stride, b_stride),
                        (operand_a, operand_b), (output,))
 

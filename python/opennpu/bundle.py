@@ -63,7 +63,8 @@ def make_plan(root, doc):
             prev = tasks[src]
             used.add(src)
             for slot in inp.get('slots', [inp]):
-                matching = (prev['output_dtype'] == slot['dtype']
+                matching = ('spatial_output_shape' not in prev
+                            and prev['output_dtype'] == slot['dtype']
                             and prev['physical_output_shape'] == slot['physical_shape']
                             and prev['output_bytes'] == slot['bytes'])
                 if not matching:

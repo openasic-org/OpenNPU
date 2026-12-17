@@ -273,6 +273,14 @@ def import_torch_module(
             keepdim = bool(node.args[2]) if len(node.args) >= 3 else False
             nodes.append(FrontendNode('sum', (node.args[0].name,), out, shape, dtype,
                                       attrs={'dims': dims, 'keepdim': keepdim}))
+        elif tgt in ('aten.abs.default', 'aten.reciprocal.default'):
+            nodes.append(FrontendNode(tgt.split('.')[1], (node.args[0].name,), out, shape, dtype))
+        elif tgt == 'aten.repeat_interleave.self_int':
+            dim = node.args[2] if len(node.args) > 2 else None
+            if dim is None or dim % len(shape) == len(shape) - 1 or node.args[1] <= 0:
+                raise ValueError('repeat_interleave requires a positive count on a leading axis')
+            nodes.append(FrontendNode('repeat_interleave', (node.args[0].name,), out, shape, dtype,
+                                      attrs={'dim': dim % len(shape), 'repeats': int(node.args[1])}))
         elif tgt == 'aten.rsqrt.default':
             nodes.append(FrontendNode('rsqrt', (node.args[0].name,), out, shape, dtype))
         elif tgt == 'aten.sqrt.default':
@@ -441,6 +449,14 @@ def import_torch_module(
                 }))
             else:
                 nodes.append(FrontendNode(tgt, (x_n,), out, val_sh, dtype, attrs=dict(node.kwargs)))
+        elif tgt == 'aten.dropout.default':
+            training = node.args[2] if len(node.args) > 2 else node.kwargs.get('train', True)
+            if training:
+                raise ValueError('Only inference dropout is supported')
+            nodes.append(FrontendNode('contiguous', (node.args[0].name,), out, shape, dtype))
+        elif tgt == 'aten.hardsigmoid.default':
+            nodes.append(FrontendNode('hardsigmoid', (node.args[0].name,), out, shape, dtype,
+                                      attrs={'alpha': 1.0 / 6.0, 'beta': 0.5}))
         elif tgt == 'aten.hardswish.default':
             nodes.append(FrontendNode('hardswish', (node.args[0].name,), out, shape, dtype))
         elif tgt == 'aten.mish.default':

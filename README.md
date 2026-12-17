@@ -41,6 +41,8 @@
 
 ## 5-Minute Quickstart
 
+[Run your own model without an FPGA](docs/simulation.md)
+
 ### 1. Install, Verify & Simulate (No FPGA Required)
 
 > **Platform Note**: Linux (Ubuntu 22.04/24.04) is natively supported for the full stack. On **Windows**, `opennpu compile` and `opennpu verify` run natively, while C11 runtime builds (`make build`), `--backend mock`, and cycle-accurate Verilator RTL simulation run seamlessly inside **WSL2 (Ubuntu)** or Docker.
