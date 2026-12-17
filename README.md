@@ -56,6 +56,8 @@ opennpu run examples/offline_demo --backend mock --out-dir build/demo_resident
 
 # 2) Cycle-accurate SystemVerilog RTL simulation via Verilator (no FPGA needed)
 make -C rtl/sim lint smoke
+opennpu verify examples/offline_demo --strict --rtl rtl/sim/build/opennpu_sim
+python3 -B examples/quickstart/compare_pytorch_vs_rtl.py --sim rtl/sim/build/opennpu_sim
 ```
 
 ### 2. Compile Your Own PyTorch or ONNX Model

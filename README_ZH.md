@@ -54,8 +54,10 @@ make build
 opennpu verify examples/offline_demo --strict
 opennpu run examples/offline_demo --backend mock --out-dir build/demo_resident
 
-# 2) 无板卡 Verilator SystemVerilog RTL 周期精确硬件仿真
+# 2) 无板卡 Verilator SystemVerilog RTL 周期精确硬件仿真（并自动与 PyTorch CPU/GPU 对拍）
 make -C rtl/sim lint smoke
+opennpu verify examples/offline_demo --strict --rtl rtl/sim/build/opennpu_sim
+python3 -B examples/quickstart/compare_pytorch_vs_rtl.py --sim rtl/sim/build/opennpu_sim
 ```
 
 ### 2. 编译你自己的 PyTorch / ONNX 模型

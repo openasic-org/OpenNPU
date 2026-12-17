@@ -59,6 +59,8 @@ def compile_model(*, onnx=None, torch=None, recipe=None, out=None, inputs=None,
             if "wholenet" in config:
                 path = Path(config["wholenet"])
                 doc, _ = recipes.registry.verify(path)
+                if dest.exists() and dest.is_dir() and not any(dest.iterdir()):
+                    dest.rmdir()
                 os.replace(path, dest)
                 return doc
             onnx = config["onnx"]

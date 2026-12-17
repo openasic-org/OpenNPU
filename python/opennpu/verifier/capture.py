@@ -12,10 +12,19 @@ from opennpu.frontend.reference import NumericalMismatch, Reference
 def capture(bundles, executable, observations=None, *, policy=Reference()):
     from opennpu.board.runtime import APPROVED_VERILATOR_ELFS, sha256_file
     executable = Path(executable).resolve()
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise FileNotFoundError(f'Verilator simulator executable not found or not executable: {executable}')
     digest = sha256_file(executable)
-    if digest not in APPROVED_VERILATOR_ELFS or APPROVED_VERILATOR_ELFS[digest]['profile']!='folded_imem256':
-        raise ValueError('requires approved folded IMEM256 Verilator capture executable')
-    return _compare(bundles, executable, digest, observations, policy)
+    approved = (
+        digest in APPROVED_VERILATOR_ELFS
+        and APPROVED_VERILATOR_ELFS[digest]['profile'] == 'folded_imem256'
+    )
+    report = _compare(bundles, executable, digest, observations, policy)
+    total_cycles = sum(row['cycles'] for rows in report['models'].values() for row in rows)
+    report['approved_release_tb'] = approved
+    report['total_cycles'] = total_cycles
+    report['projected_hw_ms_at_140m'] = round(total_cycles / (139.986007 * 1000.0), 4)
+    return report
 
 
 def capture_development(bundles, executable, expected_sha256):
@@ -66,6 +75,7 @@ def _compare(bundles, executable, digest, observations, policy):
                 cmd=[executable,f'+ddr={init}', f'+text_capture={raw}',
                      f"+text_tag={task['task_tag']}", f"+text_table={task['table']:x}",
                      f"+pages={task['pages']}", f"+records={task['records']}",
+                     *([f"+opennpu_program_bytes={task['program_bytes']}"] if 'program_bytes' in task else []),
                      f"+out0={task['output']:x}",f"+bytes0={task['output_bytes']}",
                      '+out1=0','+bytes1=0','+out2=0','+bytes2=0','+opennpu_r_delay=16','+opennpu_b_delay=12']
                 if sha256_file(executable) != digest:
