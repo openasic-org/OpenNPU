@@ -13,7 +13,7 @@
 <p align="center">
   <b>由复旦大学 VIPLAB 与 StarSilicon 联合开发</b> · 主要作者：林言熙（<code>linyx0714@gmail.com</code>）<br/>
   <a href="README.md">English README</a> ·
-  <a href="docs/index.html">交互官网与帕累托榜单</a> ·
+  <a href="https://yanxi-lin.github.io/OpenNPU/">交互官网与帕累托榜单</a> ·
   <a href="docs/architecture.md">微架构规范</a> ·
   <a href="docs/model_zoo.md">模型库</a> ·
   <a href="docs/zcu102.md">ZCU102 上板指南</a> ·
@@ -41,16 +41,21 @@
 
 ## 5 分钟快速开始
 
-### 1. 安装并运行内置离线 Demo（无需 FPGA）
+### 1. 安装、验证与无板卡仿真（无需 FPGA）
+
+> **运行环境说明**：Linux（Ubuntu 22.04/24.04）原生支持全栈流程。**Windows 用户**可在原生 PowerShell 直接运行 `opennpu compile` 与 `opennpu verify`；如需运行 C11 运行时（`make build`）、`--backend mock` 与 Verilator RTL 周期精确仿真，推荐使用 **WSL2（Ubuntu）** 或 Linux Docker 容器，体验与 Linux 完全一致。
 
 ```bash
 git clone https://github.com/yanxi-lin/OpenNPU.git && cd OpenNPU
 pip install -e ".[host]"
 make build
 
-# 验证并运行内置 2 阶段离线演示包（零下载、零硬件）
+# 1) 非循环二进制验证 + 软件 Mock 常驻演练（零下载、零硬件）
 opennpu verify examples/offline_demo --strict
 opennpu run examples/offline_demo --backend mock --out-dir build/demo_resident
+
+# 2) 无板卡 Verilator SystemVerilog RTL 周期精确硬件仿真
+make -C rtl/sim lint smoke
 ```
 
 ### 2. 编译你自己的 PyTorch / ONNX 模型

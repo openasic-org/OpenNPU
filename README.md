@@ -13,7 +13,7 @@
 <p align="center">
   <b>Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</b> · Lead Author: Yanxi Lin (<code>linyx0714@gmail.com</code>)<br/>
   <a href="README_ZH.md">中文文档 (README_ZH.md)</a> ·
-  <a href="docs/index.html">Interactive Website &amp; Pareto Leaderboard</a> ·
+  <a href="https://yanxi-lin.github.io/OpenNPU/">Interactive Website &amp; Pareto Leaderboard</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
   <a href="docs/model_zoo.md">Model Zoo</a> ·
   <a href="docs/zcu102.md">ZCU102 Guide</a> ·
@@ -41,16 +41,21 @@
 
 ## 5-Minute Quickstart
 
-### 1. Install & Run the Offline Demo (No FPGA Required)
+### 1. Install, Verify & Simulate (No FPGA Required)
+
+> **Platform Note**: Linux (Ubuntu 22.04/24.04) is natively supported for the full stack. On **Windows**, `opennpu compile` and `opennpu verify` run natively, while C11 runtime builds (`make build`), `--backend mock`, and cycle-accurate Verilator RTL simulation run seamlessly inside **WSL2 (Ubuntu)** or Docker.
 
 ```bash
 git clone https://github.com/yanxi-lin/OpenNPU.git && cd OpenNPU
 pip install -e ".[host]"
 make build
 
-# Run the built-in 2-stage prebuilt demo (mock hardware backend)
+# 1) Non-circular binary verification & mock resident execution (zero hardware)
 opennpu verify examples/offline_demo --strict
 opennpu run examples/offline_demo --backend mock --out-dir build/demo_resident
+
+# 2) Cycle-accurate SystemVerilog RTL simulation via Verilator (no FPGA needed)
+make -C rtl/sim lint smoke
 ```
 
 ### 2. Compile Your Own PyTorch or ONNX Model
