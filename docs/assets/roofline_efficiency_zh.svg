@@ -1,0 +1,214 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1360 957" width="1360" height="957" role="img" aria-labelledby="title desc">
+<title id="title">屋顶线与持续性能上限利用率</title><desc id="desc">复旦大学 VIPLAB 与 StarSilicon 联合开发的 OpenNPU v1.0。</desc>
+<rect x="0" y="0" width="1360" height="957" fill="#f8f5eb"/>
+<g transform="translate(42 28) scale(0.26)" fill="#b74c2b">
+<path d="M0 50 A50 50 0 0 1 17.86 11.7 L76 92.7 A50 50 0 0 1 53.5 99.88 L22 56V91.42 A50 50 0 0 1 0 50Z M100 50 A50 50 0 0 1 82.14 88.3 L24 7.3 A50 50 0 0 1 46.5 .12L78 44V8.58 A50 50 0 0 1 100 50Z"/></g>
+<text x="81" y="48" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#1b1a16">OPENNPU     /     图版 04</text>
+<text x="1318" y="48" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="1.55" fill="#b74c2b">R16+B12    /    标定模型</text>
+<path d="M42 74L1318 74" stroke="#1b1a16" stroke-width="1.3"/>
+<text x="40" y="144" font-size="47" font-weight="650" font-family="Noto Serif SC, Songti SC, serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">屋顶线与持续性能上限利用率</text>
+<text x="42" y="185" font-size="20" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">上板前六端口模型   ·   标定频率 166.65 MHz   ·   峰值 170.65 GOPS   ·   ZCU102 实板控制域频率 139.986 MHz</text>
+<text x="42" y="251" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#1b1a16">吞吐率    /    GOPS</text>
+<text x="837" y="251" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#1b1a16">持续性能上限利用率</text>
+<path d="M42 268L784 268" stroke="#1b1a16" stroke-width="1"/>
+<path d="M837 268L1318 268" stroke="#1b1a16" stroke-width="1"/>
+<path d="M124.29849999999999 313.0L124.29849999999999 724.0550000000001" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="124.29849999999999" y="753" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">2</text>
+<path d="M236.8905 313.0L236.8905 724.0550000000001" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="236.8905" y="753" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">5</text>
+<path d="M322.0155 313.0L322.0155 724.0550000000001" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="322.0155" y="753" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">10</text>
+<path d="M407.14050000000003 313.0L407.14050000000003 724.0550000000001" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="407.14050000000003" y="753" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">20</text>
+<path d="M519.7325000000001 313.0L519.7325000000001 724.0550000000001" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="519.7325000000001" y="753" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">50</text>
+<path d="M604.8575 313.0L604.8575 724.0550000000001" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="604.8575" y="753" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">100</text>
+<path d="M689.9825 313.0L689.9825 724.0550000000001" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="689.9825" y="753" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">200</text>
+<path d="M89.0 673.2170000000001L768.865 673.2170000000001" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="79" y="678.2170000000001" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">20</text>
+<path d="M89.0 574.289L768.865 574.289" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="79" y="579.289" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">40</text>
+<path d="M89.0 475.4755L768.865 475.4755" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="79" y="480.4755" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">80</text>
+<path d="M89.0 376.662L768.865 376.662" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="79" y="381.662" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">160</text>
+<path d="M89 724L769 724" stroke="#534f47" stroke-width="1"/>
+<path d="M89 724L89 313" stroke="#534f47" stroke-width="1"/>
+<path d="M89 621.2339999999999L307.601 367.502" stroke="#b74c2b" stroke-width="2" stroke-dasharray="7 5"/>
+<path d="M89 650.775L333.025 367.502" stroke="#1b1a16" stroke-width="3"/>
+<path d="M333.025 367.502L768.865 367.502" stroke="#1b1a16" stroke-width="3"/>
+<path d="M333.025 367.502L333.025 724" stroke="#534f47" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="342.025" y="708" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">10.9 ops/B</text>
+<text x="768" y="347" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#1b1a16">170.65 GOPS</text>
+<text x="424" y="795" font-size="18" font-weight="500" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#1b1a16">计算强度  /  每个必需字节的运算次数</text>
+<path d="M91 833L132 833" stroke="#1b1a16" stroke-width="3"/>
+<text x="145" y="839" font-size="18" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">持续带宽 15.6 GB/s</text>
+<path d="M416 833L457 833" stroke="#b74c2b" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="472" y="839" font-size="18" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">引脚上限 19.2 GB/s</text>
+<path d="M376.15500000000003 389.1425L348.915 390.86" stroke="#b74c2b" stroke-width="1.3"/>
+<circle cx="376.15500000000003" cy="389.1425" r="2.9" fill="#b74c2b"/>
+<circle cx="348.915" cy="390.86" r="11" fill="#b74c2b"/>
+<text x="348.915" y="395.46000000000004" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">1</text>
+<circle cx="850" cy="304" r="11" fill="#b74c2b"/>
+<text x="850" y="308.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">1</text>
+<text x="871" y="310" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Visage VAE MLP</text>
+<rect x="1060" y="299" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="299" width="149.248" height="10" fill="#b74c2b"/>
+<text x="1318" y="310" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">84.8%</text>
+<path d="M380.92199999999997 393.379L417.015 382.845" stroke="#b74c2b" stroke-width="1.3"/>
+<circle cx="380.92199999999997" cy="393.379" r="2.9" fill="#b74c2b"/>
+<circle cx="417.015" cy="382.845" r="11" fill="#b74c2b"/>
+<text x="417.015" y="387.44500000000005" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">2</text>
+<circle cx="850" cy="339" r="11" fill="#b74c2b"/>
+<text x="850" y="343.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">2</text>
+<text x="871" y="345" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Visage DiT MLP</text>
+<rect x="1060" y="334" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="334" width="148.544" height="10" fill="#b74c2b"/>
+<text x="1318" y="345" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">84.4%</text>
+<path d="M377.4035 412.9585L424.96 408.03499999999997" stroke="#315d53" stroke-width="1.3"/>
+<circle cx="377.4035" cy="412.9585" r="2.9" fill="#315d53"/>
+<circle cx="424.96" cy="408.03499999999997" r="11" fill="#315d53"/>
+<text x="424.96" y="412.635" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">3</text>
+<circle cx="850" cy="374" r="11" fill="#315d53"/>
+<text x="850" y="378.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">3</text>
+<text x="871" y="380" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Whisper Dec FFN</text>
+<rect x="1060" y="369" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="369" width="127.95200000000001" height="10" fill="#315d53"/>
+<text x="1318" y="380" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#315d53">72.7%</text>
+<path d="M379.787 433.56850000000003L431.77 434.37" stroke="#2b4166" stroke-width="1.3"/>
+<circle cx="379.787" cy="433.56850000000003" r="2.9" fill="#2b4166"/>
+<circle cx="431.77" cy="434.37" r="11" fill="#2b4166"/>
+<text x="431.77" y="438.97" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">4</text>
+<circle cx="850" cy="409" r="11" fill="#2b4166"/>
+<text x="850" y="413.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">4</text>
+<text x="871" y="415" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Qwen3-0.6B T=4</text>
+<rect x="1060" y="404" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="404" width="110.704" height="10" fill="#2b4166"/>
+<text x="1318" y="415" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">62.9%</text>
+<path d="M376.382 439.75149999999996L423.825 461.85" stroke="#315d53" stroke-width="1.3"/>
+<circle cx="376.382" cy="439.75149999999996" r="2.9" fill="#315d53"/>
+<circle cx="423.825" cy="461.85" r="11" fill="#315d53"/>
+<text x="423.825" y="466.45000000000005" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">5</text>
+<circle cx="850" cy="444" r="11" fill="#315d53"/>
+<text x="850" y="448.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">5</text>
+<text x="871" y="450" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">TinyCLIP MLP</text>
+<rect x="1060" y="439" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="439" width="105.95200000000001" height="10" fill="#315d53"/>
+<text x="1318" y="450" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#315d53">60.2%</text>
+<path d="M379.787 453.4915L410.205 487.03999999999996" stroke="#315d53" stroke-width="1.3"/>
+<circle cx="379.787" cy="453.4915" r="2.9" fill="#315d53"/>
+<circle cx="410.205" cy="487.03999999999996" r="11" fill="#315d53"/>
+<text x="410.205" y="491.64" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">6</text>
+<circle cx="850" cy="479" r="11" fill="#315d53"/>
+<text x="850" y="483.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">6</text>
+<text x="871" y="485" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">SmolVLM2 T=4</text>
+<rect x="1060" y="474" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="474" width="96.272" height="10" fill="#315d53"/>
+<text x="1318" y="485" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#315d53">54.7%</text>
+<path d="M534.7145 446.736L489.65500000000003 424.065" stroke="#2b4166" stroke-width="1.3"/>
+<circle cx="534.7145" cy="446.736" r="2.9" fill="#2b4166"/>
+<circle cx="489.65500000000003" cy="424.065" r="11" fill="#2b4166"/>
+<text x="489.65500000000003" y="428.665" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">7</text>
+<circle cx="850" cy="514" r="11" fill="#2b4166"/>
+<text x="850" y="518.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">7</text>
+<text x="871" y="520" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Qwen3-1.7B 整网*</text>
+<text x="1318" y="520" font-size="18" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">—</text>
+<path d="M685.329 433.3395L708.71 396.58500000000004" stroke="#315d53" stroke-width="1.3"/>
+<circle cx="685.329" cy="433.3395" r="2.9" fill="#315d53"/>
+<circle cx="708.71" cy="396.58500000000004" r="11" fill="#315d53"/>
+<text x="708.71" y="401.18500000000006" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">8</text>
+<circle cx="850" cy="549" r="11" fill="#315d53"/>
+<text x="850" y="553.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">8</text>
+<text x="871" y="555" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">SmolVLM2 整网*</text>
+<text x="1318" y="555" font-size="18" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">—</text>
+<path d="M620.7475000000001 451.31600000000003L687.145 458.41499999999996" stroke="#71596c" stroke-width="1.3"/>
+<circle cx="620.7475000000001" cy="451.31600000000003" r="2.9" fill="#71596c"/>
+<circle cx="687.145" cy="458.41499999999996" r="11" fill="#71596c"/>
+<text x="687.145" y="463.015" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">9</text>
+<circle cx="850" cy="584" r="11" fill="#71596c"/>
+<text x="850" y="588.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">9</text>
+<text x="871" y="590" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">ResNet-18 Blk0</text>
+<rect x="1060" y="579" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="579" width="97.68" height="10" fill="#71596c"/>
+<text x="1318" y="590" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#71596c">55.5%</text>
+<path d="M573.9855 468.6055L550.9449999999999 501.925" stroke="#315d53" stroke-width="1.3"/>
+<circle cx="573.9855" cy="468.6055" r="2.9" fill="#315d53"/>
+<circle cx="550.9449999999999" cy="501.925" r="11" fill="#315d53"/>
+<text x="550.9449999999999" y="506.52500000000003" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">10</text>
+<circle cx="850" cy="619" r="11" fill="#315d53"/>
+<text x="850" y="623.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">10</text>
+<text x="871" y="625" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Whisper 整网</text>
+<text x="1318" y="625" font-size="18" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">—</text>
+<path d="M564.338 513.7185L524.84 542.0" stroke="#71596c" stroke-width="1.3"/>
+<circle cx="564.338" cy="513.7185" r="2.9" fill="#71596c"/>
+<circle cx="524.84" cy="542.0" r="11" fill="#71596c"/>
+<text x="524.84" y="546.6" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">11</text>
+<circle cx="850" cy="654" r="11" fill="#71596c"/>
+<text x="850" y="658.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">11</text>
+<text x="871" y="660" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">ResNet-50 Blk0</text>
+<rect x="1060" y="649" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="649" width="63.184" height="10" fill="#71596c"/>
+<text x="1318" y="660" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#71596c">35.9%</text>
+<path d="M608.7165 504.902L637.205 535.13" stroke="#71596c" stroke-width="1.3"/>
+<circle cx="608.7165" cy="504.902" r="2.9" fill="#71596c"/>
+<circle cx="637.205" cy="535.13" r="11" fill="#71596c"/>
+<text x="637.205" y="539.73" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">12</text>
+<circle cx="850" cy="689" r="11" fill="#71596c"/>
+<text x="850" y="693.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">12</text>
+<text x="871" y="695" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">ResNet-18 整网*</text>
+<text x="1318" y="695" font-size="18" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">—</text>
+<path d="M194.44150000000002 574.1745000000001L235.415 539.71" stroke="#2b4166" stroke-width="1.3"/>
+<circle cx="194.44150000000002" cy="574.1745000000001" r="2.9" fill="#2b4166"/>
+<circle cx="235.415" cy="539.71" r="11" fill="#2b4166"/>
+<text x="235.415" y="544.3100000000001" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">13</text>
+<circle cx="850" cy="724" r="11" fill="#2b4166"/>
+<text x="850" y="728.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">13</text>
+<text x="871" y="730" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Qwen3-1.7B W4-M1</text>
+<rect x="1060" y="719" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="719" width="127.6" height="10" fill="#2b4166"/>
+<text x="1318" y="730" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">72.5%</text>
+<path d="M194.101 582.6475L242.225 569.48" stroke="#2b4166" stroke-width="1.3"/>
+<circle cx="194.101" cy="582.6475" r="2.9" fill="#2b4166"/>
+<circle cx="242.225" cy="569.48" r="11" fill="#2b4166"/>
+<text x="242.225" y="574.08" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">14</text>
+<circle cx="850" cy="759" r="11" fill="#2b4166"/>
+<text x="850" y="763.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">14</text>
+<text x="871" y="765" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Qwen3-0.6B W4-M1</text>
+<rect x="1060" y="754" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="754" width="120.56" height="10" fill="#2b4166"/>
+<text x="1318" y="765" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">68.5%</text>
+<path d="M193.0795 584.594L236.55 598.105" stroke="#895d1f" stroke-width="1.3"/>
+<circle cx="193.0795" cy="584.594" r="2.9" fill="#895d1f"/>
+<circle cx="236.55" cy="598.105" r="11" fill="#895d1f"/>
+<text x="236.55" y="602.705" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">15</text>
+<circle cx="850" cy="794" r="11" fill="#895d1f"/>
+<text x="850" y="798.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">15</text>
+<text x="871" y="800" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Mamba-2 W4-M1</text>
+<rect x="1060" y="789" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="789" width="120.03200000000001" height="10" fill="#895d1f"/>
+<text x="1318" y="800" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#895d1f">68.2%</text>
+<path d="M194.44150000000002 588.258L224.065 626.73" stroke="#895d1f" stroke-width="1.3"/>
+<circle cx="194.44150000000002" cy="588.258" r="2.9" fill="#895d1f"/>
+<circle cx="224.065" cy="626.73" r="11" fill="#895d1f"/>
+<text x="224.065" y="631.33" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">16</text>
+<circle cx="850" cy="829" r="11" fill="#895d1f"/>
+<text x="850" y="833.5" font-size="13" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">16</text>
+<text x="871" y="835" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">DeltaNet W4-M1</text>
+<rect x="1060" y="824" width="176" height="10" fill="#e5dfd2"/>
+<rect x="1060" y="824" width="115.80799999999999" height="10" fill="#895d1f"/>
+<text x="1318" y="835" font-size="17" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#895d1f">65.8%</text>
+<path d="M42 874L1318 874" stroke="#cfc7b6" stroke-width="1"/>
+<circle cx="48" cy="911" r="6" fill="#71596c"/>
+<text x="64" y="917" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">CNN</text>
+<circle cx="162" cy="911" r="6" fill="#315d53"/>
+<text x="178" y="917" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">ViT / 语音 / VLM</text>
+<circle cx="385" cy="911" r="6" fill="#2b4166"/>
+<text x="401" y="917" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">LLM W4</text>
+<circle cx="527" cy="911" r="6" fill="#895d1f"/>
+<text x="543" y="917" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">SSM W4</text>
+<circle cx="675" cy="911" r="6" fill="#b74c2b"/>
+<text x="691" y="917" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">扩散生图</text>
+<text x="1318" y="917" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">* 整网坐标来自各阶段的条件求和</text>
+</svg>

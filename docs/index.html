@@ -1,323 +1,59 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>OpenNPU v1.0 · General-Purpose Open-Source FPGA NPU &amp; ZCU102 Pareto Leaderboard</title>
-<style>
-  :root {
-    --bg: #f8fafc;
-    --surface: #ffffff;
-    --surface-soft: #f1f5f9;
-    --ink: #0f172a;
-    --ink-2: #334155;
-    --muted: #64748b;
-    --border: #e2e8f0;
-    --accent: #2563eb;
-    --accent-soft: #eff6ff;
-    --cyan: #38bdf8;
-    --purple: #7c3aed;
-    --green: #059669;
-    --amber: #d97706;
-    --rose: #e11d48;
-    --code-bg: #0b1120;
-    --code-fg: #e2e8f0;
-    --radius: 14px;
-    --shadow: 0 4px 24px rgba(15, 23, 42, 0.06);
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--ink);
-    line-height: 1.6;
-  }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-
-  /* Sticky Top Nav */
-  .topbar {
-    position: sticky; top: 0; z-index: 30;
-    background: rgba(255,255,255,0.92); backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border);
-  }
-  .topbar-inner {
-    max-width: 1240px; margin: 0 auto; padding: 11px 24px;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; color: var(--ink); }
-  .brand-logo { width: 30px; height: 30px; border-radius: 8px; display: block; box-shadow: 0 2px 6px rgba(15,23,42,0.18); }
-  .brand-pill {
-    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
-    background: var(--accent-soft); color: var(--accent); border: 1px solid #bfdbfe;
-  }
-  .nav-links { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 13.6px; font-weight: 600; }
-  .nav-links a { color: var(--ink-2); }
-  .nav-links a:hover { color: var(--accent); text-decoration: none; }
-  .nav-ext {
-    font-size: 12.5px; padding: 5px 10px; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--surface); color: var(--ink) !important;
-  }
-  .nav-ext:hover { border-color: var(--accent); color: var(--accent) !important; }
-  .lang-btn {
-    cursor: pointer; border: 1px solid var(--border); background: var(--surface-soft);
-    color: var(--ink); font-weight: 700; font-size: 12.5px; padding: 6px 12px; border-radius: 8px;
-  }
-  .lang-btn:hover { border-color: var(--accent); color: var(--accent); }
-
-  .wrap { max-width: 1240px; margin: 0 auto; padding: 26px 24px 80px; }
-
-  /* Cosmic Hero */
-  .hero {
-    position: relative; overflow: hidden;
-    background:
-      radial-gradient(circle at 12% 20%, rgba(56,189,248,0.22), transparent 42%),
-      radial-gradient(circle at 86% 18%, rgba(124,58,237,0.24), transparent 44%),
-      linear-gradient(135deg, #070b19 0%, #0f172a 55%, #172554 100%);
-    color: #f8fafc; border-radius: 22px; padding: 44px 40px 38px;
-    border: 1px solid rgba(148,163,184,0.22);
-    box-shadow: 0 20px 48px rgba(7, 11, 25, 0.22); margin-bottom: 34px;
-  }
-  .hero-kicker {
-    display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
-    padding: 5px 13px; border-radius: 999px; background: rgba(56,189,248,0.14);
-    color: #bae6fd; border: 1px solid rgba(125,211,252,0.34); margin-bottom: 16px;
-  }
-  .hero-dot { width: 7px; height: 7px; border-radius: 999px; background: #10b981; display: inline-block; }
-  .hero h1 {
-    margin: 0 0 12px; font-size: 38px; line-height: 1.16; letter-spacing: -0.028em;
-    background: linear-gradient(90deg, #ffffff 0%, #e0e7ff 62%, #7dd3fc 100%);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  .hero p.lead { margin: 0 0 24px; max-width: 840px; font-size: 15.6px; color: #cbd5e1; }
-  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
-    font-size: 13.8px; font-weight: 700; padding: 10px 18px; border-radius: 10px; border: 1px solid transparent;
-    transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
-  }
-  .btn:hover { transform: translateY(-1px); text-decoration: none; }
-  .btn-primary { background: #38bdf8; color: #0b1120; box-shadow: 0 6px 18px rgba(56,189,248,0.28); }
-  .btn-secondary { background: rgba(255,255,255,0.09); color: #f8fafc; border-color: rgba(255,255,255,0.22); }
-  .btn-secondary:hover { background: rgba(255,255,255,0.15); }
-  .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--border); }
-  .btn-outline:hover { border-color: var(--accent); color: var(--accent); }
-
-  .metrics-grid {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
-  }
-  @media (max-width: 960px) { .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 560px) { .metrics-grid { grid-template-columns: 1fr; } }
-  .metric {
-    background: rgba(15,23,42,0.62); border: 1px solid rgba(148,163,184,0.24);
-    border-radius: 13px; padding: 15px 17px;
-  }
-  .metric .m-val { font-size: 21px; font-weight: 800; color: #ffffff; letter-spacing: -0.015em; }
-  .metric .m-val.c-cyan { color: #38bdf8; }
-  .metric .m-val.c-green { color: #34d399; }
-  .metric .m-val.c-violet { color: #c4b5fd; }
-  .metric .m-val.c-amber { color: #fbbf24; }
-  .metric .m-lbl { font-size: 12.2px; color: #94a3b8; margin-top: 3px; line-height: 1.45; }
-
-  /* Sections */
-  section.block { margin-bottom: 36px; }
-  .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
-  .sec-head h2 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
-  .sec-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-
-  .card {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 22px 24px; box-shadow: var(--shadow);
-  }
-  .card img.figure { width: 100%; height: auto; display: block; border-radius: 10px; }
-
-  /* Visual Switcher Tabs */
-  .pill-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-  .pill-tab {
-    cursor: pointer; border: 1px solid var(--border); background: var(--surface);
-    color: var(--ink-2); font-weight: 700; font-size: 12.8px; padding: 8px 14px; border-radius: 999px;
-    transition: all 0.12s ease;
-  }
-  .pill-tab:hover { border-color: var(--accent); color: var(--accent); }
-  .pill-tab.active { background: var(--ink); color: #ffffff; border-color: var(--ink); }
-  .viz-pane { display: none; }
-  .viz-pane.active { display: block; }
-
-  /* Leaderboard Controls & Table */
-  .lb-controls {
-    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px;
-  }
-  .filter-group { display: flex; flex-wrap: wrap; gap: 6px; }
-  .f-btn {
-    cursor: pointer; border: 1px solid var(--border); background: var(--surface-soft);
-    color: var(--ink-2); font-size: 12.5px; font-weight: 600; padding: 6px 12px; border-radius: 8px;
-  }
-  .f-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-  select.sort-sel {
-    padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600;
-  }
-
-  .lb-grid { display: grid; grid-template-columns: 0.96fr 1.44fr; gap: 20px; align-items: start; }
-  @media (max-width: 1040px) { .lb-grid { grid-template-columns: 1fr; } }
-
-  .scatter-box {
-    background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px;
-  }
-  #paretoSvg { width: 100%; height: auto; display: block; }
-  .detail-box {
-    margin-top: 12px; background: #ffffff; border: 1px solid var(--border); border-radius: 10px;
-    padding: 13px 15px; font-size: 12.6px; color: var(--ink-2); line-height: 1.55;
-  }
-  .detail-box code {
-    background: var(--surface-soft); color: var(--ink); padding: 1px 6px; border-radius: 4px;
-    font-size: 11.4px; font-family: "JetBrains Mono", Consolas, monospace;
-  }
-  .sha-pill {
-    display: block; margin-top: 3px; padding: 4px 8px; border-radius: 6px;
-    background: var(--surface-soft); color: var(--ink); font-size: 10.8px;
-    font-family: "JetBrains Mono", Consolas, monospace;
-    overflow-x: auto; white-space: nowrap; border: 1px solid var(--border);
-  }
-
-  .tbl-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
-  th, td { padding: 10px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-  th {
-    font-size: 11.4px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted);
-    background: var(--surface-soft); white-space: nowrap;
-  }
-  td.nowrap { white-space: nowrap; }
-  tbody tr { cursor: pointer; transition: background 0.12s; }
-  tbody tr:hover { background: var(--accent-soft); }
-  tbody tr.selected { background: #dbeafe; }
-
-  .tier-badge {
-    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
-    white-space: nowrap;
-  }
-  .t-Tier-1 { background: #d1fae5; color: #065f46; }
-  .t-Tier-2 { background: #dbeafe; color: #1e40af; }
-  .t-Tier-3 { background: #fef3c7; color: #92400e; }
-  .t-Tier-4 { background: #f1f5f9; color: #475569; }
-  .pareto-star { color: var(--amber); font-weight: 800; margin-left: 4px; }
-
-  /* Quickstart & Docs Grid */
-  .qs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  @media (max-width: 1020px) { .qs-grid { grid-template-columns: 1fr; } }
-  .three-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
-  .qs-card { padding: 18px 20px; }
-  .qs-card pre { font-size: 11.2px; padding: 12px 13px; }
-  pre {
-    background: var(--code-bg); color: var(--code-fg); padding: 13px 14px;
-    border-radius: 10px; overflow-x: auto; font-size: 11.6px; line-height: 1.56;
-    font-family: "JetBrains Mono", "Fira Code", Consolas, monospace; margin: 10px 0 0;
-  }
-  .doc-card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-    padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between;
-    transition: border-color 0.15s, transform 0.12s;
-  }
-  .doc-card:hover { border-color: var(--accent); text-decoration: none; transform: translateY(-1px); }
-  .doc-card h3 { margin: 0 0 6px; font-size: 15.5px; color: var(--ink); }
-  .doc-card p { margin: 0; font-size: 13.2px; color: var(--muted); }
-
-  /* Submit Modal */
-  .modal-bg {
-    display: none; position: fixed; inset: 0; z-index: 50;
-    background: rgba(15,23,42,0.58); backdrop-filter: blur(4px);
-    align-items: center; justify-content: center; padding: 20px;
-  }
-  .modal-bg.open { display: flex; }
-  .modal {
-    background: var(--surface); border-radius: 16px; max-width: 780px; width: 100%;
-    max-height: 90vh; overflow-y: auto; padding: 26px 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.35);
-  }
-  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  .modal-head h3 { margin: 0; font-size: 19px; }
-  .close-btn { cursor: pointer; border: none; background: var(--surface-soft); width: 32px; height: 32px; border-radius: 8px; font-size: 18px; }
-  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
-  .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
-  .form-grid input, .form-grid select {
-    padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 13px;
-  }
-
-  footer {
-    border-top: 1px solid var(--border); margin-top: 48px; padding-top: 22px;
-    color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
-  }
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore the OpenNPU FPGA architecture, ZCU102 measurements and open Pareto leaderboard from VIPLAB, Fudan University and StarSilicon.">
+<title>OpenNPU v1.0 · FPGA architecture and ZCU102 Pareto leaderboard</title>
+<link rel="icon" href="assets/opennpu_logo_512.png">
+<link rel="stylesheet" href="edition.css">
 </head>
-<body>
-
-<header class="topbar">
-  <div class="topbar-inner">
-    <div class="brand">
-      <img class="brand-logo" src="assets/opennpu_logo_512.png" alt="OpenNPU Logo" width="30" height="30" />
-      <span>OpenNPU</span>
-      <span class="brand-pill">v1.0</span>
-    </div>
-    <nav class="nav-links">
-      <a href="#architecture" data-en="Architecture" data-zh="微架构">Architecture</a>
-      <a href="#leaderboard" data-en="Pareto Leaderboard" data-zh="帕累托刷榜">Pareto Leaderboard</a>
-      <a href="#results" data-en="Silicon Results" data-zh="真硅片实测">Silicon Results</a>
-      <a href="#quickstart" data-en="Quickstart" data-zh="5分钟上手">Quickstart</a>
-      <a href="#docs" data-en="Docs" data-zh="技术文档">Docs</a>
-      <a class="nav-ext" href="https://github.com/yanxi-lin/OpenNPU" target="_blank" rel="noopener">GitHub</a>
-      <a class="nav-ext" href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt" target="_blank" rel="noopener">HuggingFace</a>
-      <button class="lang-btn" id="langBtn">中文 / EN</button>
-    </nav>
-  </div>
+<body id="top">
+<header>
+<div class="wrap bar">
+  <a href="#top" class="brand"><img src="assets/opennpu_logo_512.png" width="32" height="32" alt="">OpenNPU</a>
+  <nav id="nav">
+    <a href="#leaderboard" data-en="Leaderboard" data-zh="帕累托榜单">Leaderboard</a>
+    <a href="#architecture" data-en="Architecture" data-zh="微架构">Architecture</a>
+    <a href="#results" data-en="Results" data-zh="实测图版">Results</a>
+    <a href="#quickstart" data-en="Quickstart" data-zh="快速开始">Quickstart</a>
+    <a href="#docs" data-en="Docs" data-zh="文档">Docs</a>
+    <a href="https://github.com/yanxi-lin/OpenNPU">GitHub ↗</a>
+    <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">Hugging Face ↗</a>
+  </nav>
+  <button id="langBtn" lang="zh-CN">中文</button>
+  <button id="menuBtn" aria-controls="nav" aria-expanded="false"><span data-en="Menu" data-zh="目录">Menu</span></button>
+</div>
 </header>
-
 <main class="wrap">
-  <section class="hero">
-    <span class="hero-kicker"><span class="hero-dot"></span><span data-en="Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon" data-zh="复旦大学 VIPLAB 与 StarSilicon 联合开发">Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</span></span>
-    <h1 data-en="One Frozen Bitstream. Any Neural Architecture." data-zh="单一冻结位流，通吃全谱系神经网络。">One Frozen Bitstream. Any Neural Architecture.</h1>
-    <p class="lead" data-en="OpenNPU v1.0 is a clean, end-to-end open-source FPGA NPU stack — unified SystemVerilog RTL, zero-model-specialization PyTorch/ONNX compiler with non-circular binary verification, and a fast single-process C11 resident runtime verified on physical Xilinx ZCU102 silicon." data-zh="OpenNPU v1.0 是一套完整洁净的开源通用 FPGA NPU 全栈：统一 SystemVerilog 硬件源码、零模型特化 PyTorch/ONNX 编译器与非循环二进制验证器，以及在物理 Xilinx ZCU102 真硅片上实测验证的 C11 单进程常驻运行时。">OpenNPU v1.0 is a clean, end-to-end open-source FPGA NPU stack — unified SystemVerilog RTL, zero-model-specialization PyTorch/ONNX compiler with non-circular binary verification, and a fast single-process C11 resident runtime verified on physical Xilinx ZCU102 silicon.</p>
-    <div class="cta-row">
-      <a class="btn btn-primary" href="#quickstart" data-en="5-Minute Quickstart" data-zh="5 分钟快速开始">5-Minute Quickstart</a>
-      <a class="btn btn-secondary" href="#leaderboard" data-en="Explore ZCU102 Leaderboard" data-zh="浏览 ZCU102 帕累托榜单">Explore ZCU102 Leaderboard</a>
-      <button class="btn btn-secondary" id="openSubmitHero" data-en="Submit Your FPGA Design →" data-zh="提交你的设计刷榜 →">Submit Your FPGA Design →</button>
-    </div>
-    <div class="metrics-grid">
-      <div class="metric"><div class="m-val c-green" data-en="12 Models · 8 Families" data-zh="12 模型 · 8 大家族">12 Models · 8 Families</div><div class="m-lbl" data-en="CNN, ViT, Audio, VLM, W4 LLM, SSM, Diffusion on 1 bitstream" data-zh="单冻结位流实跑 CNN/ViT/语音/VLM/W4 LLM/SSM/扩散生图">CNN, ViT, Audio, VLM, W4 LLM, SSM, Diffusion on 1 bitstream</div></div>
-      <div class="metric"><div class="m-val c-violet">139.99 / 279.97 MHz</div><div class="m-lbl" data-en="ZCU102 6-Port 40-bit · 207.9K LUT · 342 DSP (13.6%)" data-zh="ZCU102 6口40-bit · 207.9K LUT · 342 DSP (13.6%)">ZCU102 6-Port 40-bit · 207.9K LUT · 342 DSP (13.6%)</div></div>
-      <div class="metric"><div class="m-val c-cyan">33.7 / 115.1 tok/s</div><div class="m-lbl" data-en="Qwen3-0.6B / SmolVLM2 W4 Fold T=1 kernel proj." data-zh="Qwen3-0.6B / SmolVLM2 W4 Fold T=1 核级逐层投影">Qwen3-0.6B / SmolVLM2 W4 Fold T=1 kernel proj.</div></div>
-      <div class="metric"><div class="m-val c-amber">4.25 – 5.05 W</div><div class="m-lbl" data-en="Measured 18-rail INA226 ZCU102 board power" data-zh="ZCU102 实测 18 路 INA226 整板功耗">Measured 18-rail INA226 ZCU102 board power</div></div>
-    </div>
-  </section>
+<div class="hero">
+  <div class="intro">
+    <div class="eyebrow"><span data-en="VIPLAB, Fudan University &amp; StarSilicon" data-zh="复旦大学 VIPLAB 与 StarSilicon 联合开发">VIPLAB, Fudan University &amp; StarSilicon</span></div>
+    <h1>OpenNPU<sup>v1.0</sup></h1>
+    <h2 data-en="One bitstream, eight model families" data-zh="一份比特流，八大模型家族">One bitstream, eight model families</h2>
+    <p data-en="OpenNPU runs 12 neural networks on a single ZCU102 FPGA. Explore the open RTL, PyTorch and ONNX compiler, binary verifier and resident C11 runtime." data-zh="OpenNPU 在同一块 ZCU102 FPGA 上运行了 12 款真实权重整网。硬件 RTL、PyTorch 与 ONNX 统一编译器、二进制校验器和 C11 常驻运行时全部开源。">OpenNPU runs 12 neural networks on a single ZCU102 FPGA. Explore the open RTL, PyTorch and ONNX compiler, binary verifier and resident C11 runtime.</p>
+    <div class="actions"><a class="solid" href="#leaderboard"><span data-en="Leaderboard" data-zh="浏览帕累托榜单">Leaderboard</span> ↓</a><a href="#quickstart" data-en="Quickstart →" data-zh="快速开始 →">Quickstart →</a><button id="openSubmitHero" data-en="Submit a design" data-zh="提交设计">Submit a design</button></div>
+  </div>
+  <figure class="wafer">
+    <img src="assets/wafer.jpg" fetchpriority="high" width="1614" height="720" alt="">
+    <figcaption><span><span data-en="Fig. 01   /   Silicon wafer study" data-zh="图 01   /   晶圆概念图">Fig. 01   /   Silicon wafer study</span></span><span><span data-en="Test platform  ·  ZCU102 FPGA" data-zh="实测平台  ·  ZCU102 FPGA">Test platform  ·  ZCU102 FPGA</span></span></figcaption>
+  </figure>
+</div>
+<div class="stats">
+  <div><strong>139.986 / 279.972 <i>MHz</i></strong><span data-en="Shell and matrix clocks" data-zh="控制域与矩阵域时钟">Shell and matrix clocks</span></div>
+  <div><strong>342 / 2,520 <i>DSP</i></strong><span data-en="13.57% of XCZU9EG DSPs" data-zh="XCZU9EG 的 DSP 占用率为 13.57%">13.57% of XCZU9EG DSPs</span></div>
+  <div><strong>33.7 / 115.1 <i>tok/s</i></strong><span data-en="Qwen3-0.6B / SmolVLM2 · projections¹" data-zh="Qwen3-0.6B / SmolVLM2 · 逐层投影¹">Qwen3-0.6B / SmolVLM2 · projections¹</span></div>
+  <div><strong>4.25–5.05 <i>W</i></strong><span data-en="Board power across 18 rails" data-zh="18 路 INA226 整板实测功耗">Board power across 18 rails</span></div>
+</div>
+<div class="footnote"><span data-en="¹ W4-g32 decode at T = 1, projected from measured kernels. Excludes host, sampling and unmodeled attention." data-zh="¹ W4-g32 解码核在 T = 1 下的实测逐层投影，未计入主机、采样与未建图的注意力开销。">¹ W4-g32 decode at T = 1, projected from measured kernels. Excludes host, sampling and unmodeled attention.</span></div>
 
-  <!-- Architecture -->
-  <section class="block" id="architecture">
-    <div class="sec-head">
-      <div>
-        <h2 data-en="SoC &amp; Microarchitecture" data-zh="系统与微架构总览">SoC &amp; Microarchitecture</h2>
-        <p data-en="Zero-cycle morphable 256-DSP array + programmable 8-lane SIMD VPU + 6-port 40-bit Segment MMU." data-zh="0 周期三态变形 256-DSP 阵列 + 可编程 8-Lane SIMD VPU + 6 口 40-bit 分段 MMU。">Zero-cycle morphable 256-DSP array + programmable 8-lane SIMD VPU + 6-port 40-bit Segment MMU.</p>
-      </div>
-      <a class="btn btn-outline" href="architecture.md" data-en="Read Full Spec →" data-zh="阅读完整微架构规范 →">Read Full Spec →</a>
-    </div>
-    <div class="card">
-      <img class="figure" src="assets/architecture.svg" alt="OpenNPU v1.0 Architecture Diagram" />
-    </div>
-  </section>
-
-  <!-- Interactive Pareto Leaderboard -->
-  <section class="block" id="leaderboard">
-    <div class="sec-head">
-      <div>
-        <h2 data-en="ZCU102 Open Pareto Leaderboard" data-zh="ZCU102 开放帕累托刷榜平台">ZCU102 Open Pareto Leaderboard</h2>
-        <p data-en="Compare real-silicon FPGA NPUs by throughput, resource efficiency, and single-bitstream generality. Click any row or point to audit its receipt." data-zh="在同平台 ZCU102 上公正对比吞吐、资源利用率与单比特流通用性。点击任意行或散点即可核验原始硬件回执。">Compare real-silicon FPGA NPUs by throughput, resource efficiency, and single-bitstream generality. Click any row or point to audit its receipt.</p>
-      </div>
-      <button class="btn btn-primary" id="openSubmitBtn" data-en="+ Submit Your Design (PR)" data-zh="+ 生成提交 JSON 刷榜">+ Submit Your Design (PR)</button>
-    </div>
-
-    <div class="card">
-      <div class="lb-controls">
-        <div class="filter-group" id="famFilters">
-          <button class="f-btn active" data-fam="ALL" data-en="All Families" data-zh="全部家族">All Families</button>
+<section id="leaderboard"><div class="eyebrow">01 &nbsp; / &nbsp; <span data-en="Open benchmarks" data-zh="开放基准测试">Open benchmarks</span></div>
+<div class="sec-head"><div><h2 data-en="ZCU102 Pareto leaderboard" data-zh="ZCU102 帕累托榜单">ZCU102 Pareto leaderboard</h2>
+<p data-en="Select a workload to inspect its scope, resources and evidence. The plot follows the selected throughput unit." data-zh="选择负载，查看测试范围、资源占用和原始证据。散点图只显示与所选记录吞吐单位相同的条目。">Select a workload to inspect its scope, resources and evidence. The plot follows the selected throughput unit.</p></div>
+<button id="openSubmitBtn" data-en="Submit a design  +" data-zh="提交设计  ＋">Submit a design  +</button></div>
+<div class="controls">
+<div class="filter-group" id="famFilters">
+          <button class="f-btn active" data-fam="ALL" data-en="All families" data-zh="全部">All families</button>
           <button class="f-btn" data-fam="LLM W4" data-en="LLM W4" data-zh="LLM W4">LLM W4</button>
           <button class="f-btn" data-fam="CNN" data-en="CNN" data-zh="CNN 视觉">CNN</button>
           <button class="f-btn" data-fam="ViT/Audio" data-en="ViT / Audio" data-zh="ViT / 语音">ViT / Audio</button>
@@ -325,74 +61,59 @@
           <button class="f-btn" data-fam="Diffusion" data-en="Diffusion" data-zh="扩散生图">Diffusion</button>
         </div>
         <select class="sort-sel" id="sortSel" aria-label="Sort leaderboard entries">
-          <option value="tier" data-en="Sort: Evidence Tier" data-zh="排序：证据等级">Sort: Evidence Tier</option>
-          <option value="throughput" data-en="Sort: Throughput (High → Low)" data-zh="排序：吞吐量（高 → 低）">Sort: Throughput (High → Low)</option>
-          <option value="eff" data-en="Sort: Efficiency (Rate / W)" data-zh="排序：能效比（吞吐 / W）">Sort: Efficiency (Rate / W)</option>
-          <option value="lut" data-en="Sort: LUT Footprint (Low → High)" data-zh="排序：LUT 占用（低 → 高）">Sort: LUT Footprint (Low → High)</option>
+          <option value="tier" data-en="Sort by evidence tier" data-zh="按证据等级排序">Sort by evidence tier</option>
+          <option value="throughput" data-en="Throughput (High → Low)" data-zh="吞吐量（高 → 低）">Throughput (High → Low)</option>
+          <option value="eff" data-en="Efficiency (Rate / W)" data-zh="能效比（吞吐 / W）">Efficiency (Rate / W)</option>
+          <option value="lut" data-en="LUT Footprint (Low → High)" data-zh="LUT 占用（低 → 高）">LUT Footprint (Low → High)</option>
         </select>
       </div>
+<div id="status" role="status"></div>
+<div class="board">
+ <div class="plot">
+   <div class="plot-title"><strong><span data-en="Energy efficiency" data-zh="能效分布">Energy efficiency</span></strong><span id="unit"></span></div>
+   <svg id="paretoSvg" viewBox="0 0 420 286" role="group"></svg>
+   <div id="detailBox" aria-live="polite"></div>
+ </div>
+ <div class="rows">
+   <table>
+    <thead><tr><th data-en="Workload" data-zh="负载">Workload</th><th data-en="Evidence" data-zh="证据等级">Evidence</th><th data-en="Throughput" data-zh="吞吐与时延">Throughput</th><th data-en="Board" data-zh="整板功耗">Board</th><th data-en="LUT" data-zh="LUT 占比">LUT</th></tr></thead>
+    <tbody id="lbBody"></tbody>
+   </table>
+   <div class="note"><b>◆</b> <span data-en="The Pareto flag compares throughput, family count and LUT use within each family and unit. Throughput and efficiency sorts are grouped by unit." data-zh="标记同一家族、同一单位内按吞吐、家族覆盖数与 LUT 占用判定的帕累托前沿。吞吐和能效排序按单位分组。">The Pareto flag compares throughput, family count and LUT use within each family and unit. Throughput and efficiency sorts are grouped by unit.</span></div>
+ </div>
+</div>
+</section>
 
-      <div class="lb-grid">
-        <div>
-          <div class="scatter-box">
-            <svg id="paretoSvg" viewBox="0 0 470 318" aria-label="Pareto Frontier Scatter Plot"></svg>
-          </div>
-          <div class="detail-box" id="detailBox">Select an entry to inspect its verified hardware receipt, SHA-256 digest, and scope notes.</div>
-        </div>
-        <div class="tbl-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th data-en="Design" data-zh="架构设计">Design</th>
-                <th data-en="Tier" data-zh="等级">Tier</th>
-                <th data-en="Workload" data-zh="基准负载">Workload</th>
-                <th data-en="Throughput" data-zh="吞吐 / 延迟">Throughput</th>
-                <th data-en="Power" data-zh="整板功耗">Power</th>
-                <th data-en="LUT %" data-zh="LUT 占比">LUT %</th>
-              </tr>
-            </thead>
-            <tbody id="lbBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
+<section id="architecture"><div class="eyebrow">02 &nbsp; / &nbsp; <span data-en="Hardware" data-zh="硬件架构">Hardware</span></div>
+<div class="sec-head"><div><h2 data-en="Inside OpenNPU" data-zh="系统与微架构">Inside OpenNPU</h2>
+<p data-en="A six-port DMA feeds a 16-bank scratchpad shared by a morphable PE array and an eight-lane vector unit." data-zh="六端口 DMA 将数据送入 16 个存储体，可变形 PE 阵列与八路 SIMD 向量单元共享片上存储。">A six-port DMA feeds a 16-bank scratchpad shared by a morphable PE array and an eight-lane vector unit.</p></div>
+<a href="architecture.md" data-en="Architecture &amp; ISA →" data-zh="架构与指令集 →">Architecture &amp; ISA →</a></div>
+<button class="zoom" data-alt-en="OpenNPU SoC, memory, clock domains and compute engines" data-alt-zh="OpenNPU 系统、存储、双时钟域与计算引擎"><img src="assets/architecture.svg" alt="OpenNPU SoC, memory, clock domains and compute engines" loading="lazy"><span aria-hidden="true">＋</span></button>
+<div class="caption"><span data-en="Select the diagram to zoom in." data-zh="点击图版放大查看。">Select the diagram to zoom in.</span> <a href="assets/architecture.svg" data-en="Open original ↗" data-zh="打开原图 ↗">Open original ↗</a></div>
+</section>
 
-  <!-- Measured Silicon Results & Visual Gallery -->
-  <section class="block" id="results">
-    <div class="sec-head">
-      <div>
-        <h2 data-en="Silicon Measurements, Decode Efficiency &amp; Visage Gallery" data-zh="真硅片实测、大模型解码效率与扩散生图效果">Silicon Measurements, Decode Efficiency &amp; Visage Gallery</h2>
-        <p data-en="Five publication-grade views spanning 139.986 MHz physical ZCU102 silicon receipts, W4-g32 decode folding, DSP footprint, calibrated roofline, and real diffusion outputs." data-zh="五视角出版级图表，覆盖 139.986 MHz 物理 ZCU102 整网实测、W4-g32 解码折叠、超低 DSP 占用、标定屋顶线与真硅片扩散生图。">Five publication-grade views spanning 139.986 MHz physical ZCU102 silicon receipts, W4-g32 decode folding, DSP footprint, calibrated roofline, and real diffusion outputs.</p>
-      </div>
-    </div>
-    <div class="pill-tabs" id="vizTabs">
-      <button class="pill-tab active" data-viz="v-sil" data-en="ZCU102 Silicon Latency &amp; Power" data-zh="ZCU102 真硅片延迟与功耗">ZCU102 Silicon Latency &amp; Power</button>
-      <button class="pill-tab" data-viz="v-llm" data-en="W4-g32 LLM Decode &amp; Fold" data-zh="W4-g32 大模型解码与折叠加速">W4-g32 LLM Decode &amp; Fold</button>
-      <button class="pill-tab" data-viz="v-fp" data-en="DSP Footprint &amp; Cycle Accuracy" data-zh="DSP 资源占用与真板周期精度">DSP Footprint &amp; Cycle Accuracy</button>
-      <button class="pill-tab" data-viz="v-roof" data-en="Unified Roofline &amp; Ceiling" data-zh="统一屋顶线与上限利用率">Unified Roofline &amp; Ceiling</button>
-      <button class="pill-tab" data-viz="v-vis" data-en="Visage-Image Silicon Gallery" data-zh="Visage 真硅片人像生成对比">Visage-Image Silicon Gallery</button>
-    </div>
-    <div class="card">
-      <div class="viz-pane active" id="v-sil"><img class="figure" src="assets/silicon_latency_power.svg" alt="ZCU102 Measured Latency and Power" /></div>
-      <div class="viz-pane" id="v-llm"><img class="figure" src="assets/fig1_llm_decode_efficiency.png" alt="OpenNPU W4-g32 LLM/VLM Decode Throughput and Fold Efficiency" /></div>
-      <div class="viz-pane" id="v-fp"><img class="figure" src="assets/fig4_silicon_footprint_accuracy.png" alt="OpenNPU Ultra-Low 13.6% DSP Footprint and 1.017x Cycle Accuracy" /></div>
-      <div class="viz-pane" id="v-roof"><img class="figure" src="assets/roofline_efficiency.svg" alt="OpenNPU Roofline and Efficiency" /></div>
-      <div class="viz-pane" id="v-vis"><img class="figure" src="assets/visage_silicon_gallery.png" alt="ZCU102 Visage Diffusion Gallery" /></div>
-    </div>
-  </section>
-
-  <!-- Quickstart -->
-  <section class="block" id="quickstart">
-    <div class="sec-head">
-      <div>
-        <h2 data-en="5-Minute End-to-End Quickstart" data-zh="5 分钟端到端快速上手">5-Minute End-to-End Quickstart</h2>
-        <p data-en="Compile any PyTorch/ONNX model on your workstation, verify symbolically, and deploy to ZCU102 without rebooting." data-zh="在开发机一键编译自定义 PyTorch/ONNX 模型、非循环验证并零重启部署至 ZCU102 真板。">Compile any PyTorch/ONNX model on your workstation, verify symbolically, and deploy to ZCU102 without rebooting.</p>
-      </div>
-    </div>
-    <div class="qs-grid">
+<section id="results"><div class="eyebrow">03 &nbsp; / &nbsp; <span data-en="Technical plates" data-zh="技术图版">Technical plates</span></div>
+<div class="sec-head"><div><h2 data-en="Measurements and models" data-zh="实测与建模">Measurements and models</h2>
+<p data-en="Explore hardware measurements, decode projections and a separate pre-silicon roofline model." data-zh="分别查看整网实测、解码核逐层投影和上板前的 Roofline 标定模型。">Explore hardware measurements, decode projections and a separate pre-silicon roofline model.</p></div>
+<a href="https://github.com/yanxi-lin/OpenNPU/tree/main/benchmarks/receipts" data-en="Raw receipts ↗" data-zh="原始回执 ↗">Raw receipts ↗</a></div>
+<div id="vizTabs">
+  <button class="pill-tab" data-viz="v-sil" aria-pressed="true"><span data-en="Latency &amp; power" data-zh="时延与功耗">Latency &amp; power</span></button>
+  <button class="pill-tab" data-viz="v-llm" aria-pressed="false"><span data-en="Decode" data-zh="解码效率">Decode</span></button>
+  <button class="pill-tab" data-viz="v-fp" aria-pressed="false"><span data-en="Resources &amp; cycles" data-zh="资源与周期">Resources &amp; cycles</span></button>
+  <button class="pill-tab" data-viz="v-roof" aria-pressed="false"><span data-en="Roofline" data-zh="屋顶线">Roofline</span></button>
+  <button class="pill-tab" data-viz="v-vis" aria-pressed="false"><span data-en="Visage" data-zh="Visage 生图">Visage</span></button>
+</div>
+<div class="viz-pane" id="v-sil"><button class="zoom" data-alt-en="PL latency and measured board power on ZCU102. SmolVLM2 vision and text are shown separately." data-alt-zh="ZCU102 纯 PL 时延与整板功耗，SmolVLM2 的视觉和文本分支分别列出。"><img src="assets/silicon_latency_power.svg" alt="PL latency and measured board power on ZCU102. SmolVLM2 vision and text are shown separately." loading="lazy"><span aria-hidden="true">＋</span></button><div class="caption"><span data-en="PL latency and measured board power on ZCU102. SmolVLM2 vision and text are shown separately." data-zh="ZCU102 纯 PL 时延与整板功耗，SmolVLM2 的视觉和文本分支分别列出。">PL latency and measured board power on ZCU102. SmolVLM2 vision and text are shown separately.</span> <a href="assets/silicon_latency_power.svg" data-en="Open original ↗" data-zh="打开原图 ↗">Open original ↗</a></div></div>
+<div class="viz-pane" id="v-llm" hidden><button class="zoom" data-alt-en="W4-g32 kernel projections for one token and four speculative nodes." data-alt-zh="W4-g32 解码核逐层投影，单词元解码和四节点推测验证分别计量。"><img src="assets/fig1_llm_decode_efficiency.png" alt="W4-g32 kernel projections for one token and four speculative nodes." loading="lazy"><span aria-hidden="true">＋</span></button><div class="caption"><span data-en="W4-g32 kernel projections for one token and four speculative nodes." data-zh="W4-g32 解码核逐层投影，单词元解码和四节点推测验证分别计量。">W4-g32 kernel projections for one token and four speculative nodes.</span> <a href="assets/fig1_llm_decode_efficiency.png" data-en="Open original ↗" data-zh="打开原图 ↗">Open original ↗</a></div></div>
+<div class="viz-pane" id="v-fp" hidden><button class="zoom" data-alt-en="Device utilization and the ratio of board cycles to simulated cycles for 15 packages." data-alt-zh="芯片资源占用和 15 组算子包的实测与仿真周期比。"><img src="assets/fig4_silicon_footprint_accuracy.png" alt="Device utilization and the ratio of board cycles to simulated cycles for 15 packages." loading="lazy"><span aria-hidden="true">＋</span></button><div class="caption"><span data-en="Device utilization and the ratio of board cycles to simulated cycles for 15 packages." data-zh="芯片资源占用和 15 组算子包的实测与仿真周期比。">Device utilization and the ratio of board cycles to simulated cycles for 15 packages.</span> <a href="assets/fig4_silicon_footprint_accuracy.png" data-en="Open original ↗" data-zh="打开原图 ↗">Open original ↗</a></div></div>
+<div class="viz-pane" id="v-roof" hidden><button class="zoom" data-alt-en="The 166.65 MHz roofline is a calibrated model. The board ran at 139.986 MHz." data-alt-zh="166.65 MHz 屋顶线来自标定模型，实板控制域频率为 139.986 MHz。"><img src="assets/roofline_efficiency.svg" alt="The 166.65 MHz roofline is a calibrated model. The board ran at 139.986 MHz." loading="lazy"><span aria-hidden="true">＋</span></button><div class="caption"><span data-en="The 166.65 MHz roofline is a calibrated model. The board ran at 139.986 MHz." data-zh="166.65 MHz 屋顶线来自标定模型，实板控制域频率为 139.986 MHz。">The 166.65 MHz roofline is a calibrated model. The board ran at 139.986 MHz.</span> <a href="assets/roofline_efficiency.svg" data-en="Open original ↗" data-zh="打开原图 ↗">Open original ↗</a></div></div>
+<div class="viz-pane" id="v-vis" hidden><button class="zoom" data-alt-en="PyTorch reference, 77-stage FPGA output and 20-step latent with offline decoding." data-alt-zh="依次为 PyTorch 参考、FPGA 77 阶段输出、20 步硬件潜变量离线解码。"><img src="assets/visage_silicon_gallery.png" alt="PyTorch reference, 77-stage FPGA output and 20-step latent with offline decoding." loading="lazy"><span aria-hidden="true">＋</span></button><div class="caption"><span data-en="PyTorch reference, 77-stage FPGA output and 20-step latent with offline decoding." data-zh="依次为 PyTorch 参考、FPGA 77 阶段输出、20 步硬件潜变量离线解码。">PyTorch reference, 77-stage FPGA output and 20-step latent with offline decoding.</span> <a href="assets/visage_silicon_gallery.png" data-en="Open original ↗" data-zh="打开原图 ↗">Open original ↗</a></div></div>
+</section>
+<section id="quickstart"><div class="eyebrow">04 &nbsp; / &nbsp; <span data-en="Quickstart" data-zh="快速开始">Quickstart</span></div><div class="sec-head"><div><h2 data-en="Start without a board" data-zh="从无板仿真开始">Start without a board</h2><p data-en="Clone the repository on Linux or WSL2. The first two steps run locally. Use a ZCU102 for the last step." data-zh="在 Linux 或 WSL2 克隆仓库，前两步可在本机完成，第三步需要 ZCU102。">Clone the repository on Linux or WSL2. The first two steps run locally. Use a ZCU102 for the last step.</p></div><a href="simulation.md" data-en="Run RTL simulation →" data-zh="运行 RTL 仿真 →">Run RTL simulation →</a></div>
+<pre class="clone">git clone https://github.com/yanxi-lin/OpenNPU.git &amp;&amp; cd OpenNPU</pre>
+<div class="qs-grid">
       <div class="card qs-card">
-        <strong data-en="1. Install &amp; Offline Verify" data-zh="1. 安装并跑通离线演示">1. Install &amp; Offline Verify</strong>
+        <strong data-en="1. Install and verify offline" data-zh="1. 安装并跑通离线演示">1. Install &amp; Offline Verify</strong>
         <pre>pip install -e ".[host]"
 make build
 opennpu verify examples/offline_demo --strict
@@ -401,12 +122,10 @@ opennpu run examples/offline_demo \
       </div>
       <div class="card qs-card">
         <strong data-en="2. Compile Your Model" data-zh="2. 编译自定义模型或经典模型">2. Compile Your Model</strong>
-        <pre># PyTorch nn.Module or ONNX graph
-opennpu compile --quant bf16 --torch \
+        <pre>opennpu compile --quant bf16 --torch \
   examples/quickstart/model.py:build_model \
   --input-shape 1,64 --out ./bundle
 
-# Or inspect any of the 12 Model Zoo recipes
 opennpu compile --recipe resnet18 --dry-run</pre>
       </div>
       <div class="card qs-card">
@@ -422,17 +141,10 @@ opennpu run ./bundle --backend zcu102 \
     </div>
   </section>
 
-  <!-- Clean Documentation Index -->
-  <section class="block" id="docs">
-    <div class="sec-head">
-      <div>
-        <h2 data-en="Documentation" data-zh="精炼技术文档">Documentation</h2>
-        <p data-en="Six guides from simulation to hardware deployment." data-zh="六份指南，涵盖无板仿真到硬件部署。">Six guides from simulation to hardware deployment.</p>
-      </div>
-    </div>
-    <div class="three-col">
+<section id="docs"><div class="eyebrow">05 &nbsp; / &nbsp; <span data-en="Resources" data-zh="资料索引">Resources</span></div><h2 data-en="Documentation" data-zh="技术文档">Documentation</h2>
+<div class="three-col">
       <a class="doc-card" href="architecture.md"><h3 data-en="Architecture &amp; ISA" data-zh="微架构与指令集规范">Architecture &amp; ISA</h3><p data-en="Dual-clock morphable PE, 8-lane VPU, 6-port 40-bit Seg-MMU, and Wire-ABI constants." data-zh="双时钟变形 PE、8-Lane VPU、6口40-bit MMU 与 Wire-ABI。">Dual-clock morphable PE, 8-lane VPU, 6-port 40-bit Seg-MMU, and Wire-ABI constants.</p></a>
-      <a class="doc-card" href="compiler.md"><h3 data-en="Compiler &amp; Extensions" data-zh="编译器与自定义算子扩展">Compiler &amp; Extensions</h3><p data-en="Zero-specialization PyTorch/ONNX frontends, auto-partitioning, and non-circular verification." data-zh="零特化双前端、自动多阶段切分与非循环二进制验证。">Zero-specialization PyTorch/ONNX frontends, auto-partitioning, and non-circular verification.</p></a>
+      <a class="doc-card" href="compiler.md"><h3 data-en="Compiler &amp; Extensions" data-zh="编译器与自定义算子扩展">Compiler &amp; Extensions</h3><p data-en="PyTorch and ONNX frontends, auto-partitioning, and non-circular verification." data-zh="零特化双前端、自动多阶段切分与非循环二进制验证。">PyTorch and ONNX frontends, auto-partitioning, and non-circular verification.</p></a>
       <a class="doc-card" href="simulation.md"><h3 data-en="Simulation without an FPGA" data-zh="无板卡仿真">Simulation without an FPGA</h3><p data-en="Run a demo or compare your model against PyTorch FP32 in Verilator." data-zh="运行预编译示例，或用 Verilator 将自己的模型与 PyTorch FP32 对比。">Run a demo or compare your model against PyTorch FP32 in Verilator.</p></a>
       <a class="doc-card" href="zcu102.md"><h3 data-en="ZCU102 Bring-Up Guide" data-zh="ZCU102 真板部署与常驻指南">ZCU102 Bring-Up Guide</h3><p data-en="Zero-reboot overlays, prebuilt GitHub/HF packs, C11 resident execution, and 18-rail INA226." data-zh="零重启 overlay、双渠道预编译包拉取、C11 常驻与 18 路功耗。">Zero-reboot overlays, prebuilt GitHub/HF packs, C11 resident execution, and 18-rail INA226.</p></a>
       <a class="doc-card" href="model_zoo.md"><h3 data-en="12-Model Zoo" data-zh="12 款实权模型总表">12-Model Zoo</h3><p data-en="Exact silicon cycles, power, compile 1-liners, and GitHub/Hugging Face pack availability." data-zh="全量真硅片周期、功耗、一键编译配方与预编译包分布。">Exact silicon cycles, power, compile 1-liners, and GitHub/Hugging Face pack availability.</p></a>
@@ -440,36 +152,36 @@ opennpu run ./bundle --backend zcu102 \
     </div>
   </section>
 
-  <footer>
+  <footer><a href="font-licenses.txt"><span data-en="Font licenses" data-zh="字体许可">Font licenses</span></a>
     <span data-en="© 2026 Yanxi Lin · Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon" data-zh="© 2026 林言熙 · 复旦大学 VIPLAB 与 StarSilicon 联合开发">© 2026 Yanxi Lin · Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</span>
     <span data-en="Apache-2.0 (RTL / Compiler / Runtime) · GPL-2.0-only (Linux Kernel Driver)" data-zh="Apache-2.0（RTL / 编译器 / 运行时）· GPL-2.0-only（Linux 内核驱动）">Apache-2.0 (RTL / Compiler / Runtime) · GPL-2.0-only (Linux Kernel Driver)</span>
   </footer>
 </main>
 
-<!-- Interactive Submit Your Design Modal -->
-<div class="modal-bg" id="submitModal">
+<dialog id="viewer"><div><button id="scaleBtn"></button><button id="closeZoom">×</button></div><div class="canvas"><img alt=""></div></dialog>
+<dialog id="submitModal" aria-labelledby="submission-heading">
   <div class="modal">
     <div class="modal-head">
-      <h3 data-en="Submit Your Design to the ZCU102 Pareto Leaderboard" data-zh="生成 ZCU102 帕累托榜单提交 JSON">Submit Your Design to the ZCU102 Pareto Leaderboard</h3>
+      <h3 id="submission-heading" data-en="Submit Your Design to the ZCU102 Pareto Leaderboard" data-zh="生成 ZCU102 帕累托榜单提交 JSON">Submit Your Design to the ZCU102 Pareto Leaderboard</h3>
       <button class="close-btn" id="closeSubmit" aria-label="Close modal">&times;</button>
     </div>
-    <p style="font-size:13.2px;color:#475569;margin-top:0" data-en="Fill in your verified hardware measurements to generate a schema-compliant JSON file for benchmarks/submissions/<id>.json." data-zh="填写已验证的硬件实测数据，一键生成符合防伪 Schema 的 benchmarks/submissions/<id>.json 文件。">Fill in your verified hardware measurements to generate a schema-compliant JSON file for benchmarks/submissions/&lt;id&gt;.json.</p>
+    <p data-en="Create a JSON draft. Complete the evidence fields before verifying benchmarks/submissions/<id>.json." data-zh="生成 JSON 草稿，补全回执或文献后校验 benchmarks/submissions/<id>.json 文件。">Create a JSON draft. Complete the evidence fields before verifying benchmarks/submissions/&lt;id&gt;.json.</p>
     <div class="form-grid">
-      <label><span data-en="Submission ID" data-zh="提交 ID">Submission ID</span><input id="fId" value="myteam-zcu102-llm-w4" /></label>
+      <label><span data-en="Submission ID" data-zh="提交 ID">Submission ID</span><input id="fId" value="myteam-zcu102-cnn" /></label>
       <label><span data-en="Design Name" data-zh="设计名称">Design Name</span><input id="fName" value="MyNPU v1.0" /></label>
       <label><span data-en="Organization" data-zh="所属机构">Organization</span><input id="fOrg" value="My University Lab" /></label>
       <label><span data-en="Evidence Tier" data-zh="证据等级">Evidence Tier</span>
         <select id="fTier"><option>Tier-1</option><option selected>Tier-2</option><option>Tier-3</option><option>Tier-4</option></select>
       </label>
       <label><span data-en="Model Family" data-zh="模型家族">Model Family</span>
-        <select id="fFam"><option>LLM W4</option><option>CNN</option><option>ViT/Audio</option><option>SSM W4</option><option>Diffusion</option></select>
+        <select id="fFam"><option>LLM W4</option><option selected>CNN</option><option>ViT/Audio</option><option>SSM W4</option><option>Diffusion</option><option>VLM</option><option>Multi-Family</option></select>
       </label>
       <label><span data-en="Families on 1 Bitstream" data-zh="单比特流支持家族数">Families on 1 Bitstream</span><input id="fNFam" type="number" min="1" max="32" value="4" /></label>
-      <label><span data-en="Workload" data-zh="测试负载">Workload</span><input id="fWork" value="Qwen3-0.6B Decode (T=1)" /></label>
-      <label><span data-en="Precision" data-zh="量化精度">Precision</span><input id="fPrec" value="W4-g32" /></label>
+      <label><span data-en="Workload" data-zh="测试负载">Workload</span><input id="fWork" value="ResNet-18" /></label>
+      <label><span data-en="Precision" data-zh="量化精度">Precision</span><input id="fPrec" value="BF16" /></label>
       <label><span data-en="Throughput" data-zh="吞吐率">Throughput</span><input id="fThru" type="number" step="0.01" value="40.0" /></label>
       <label><span data-en="Unit" data-zh="单位">Unit</span>
-        <select id="fUnit"><option>tok/s</option><option>nodes/s</option><option>FPS</option><option>img/min</option></select>
+        <select id="fUnit"><option>tok/s</option><option>nodes/s</option><option selected>FPS</option><option>img/min</option></select>
       </label>
       <label><span data-en="Latency (ms)" data-zh="延迟 (ms)">Latency (ms)</span><input id="fLat" type="number" step="0.01" value="25.0" /></label>
       <label><span data-en="Clock (MHz)" data-zh="主频 (MHz)">Clock (MHz)</span><input id="fClk" type="number" step="0.1" value="150.0" /></label>
@@ -478,306 +190,250 @@ opennpu run ./bundle --backend zcu102 \
       <label><span data-en="BRAM36 (max 912)" data-zh="BRAM36 (上限 912)">BRAM36 (max 912)</span><input id="fBram" type="number" step="0.5" value="520" /></label>
       <label><span data-en="DSPs (max 2520)" data-zh="DSP (上限 2520)">DSPs (max 2520)</span><input id="fDsp" type="number" value="512" /></label>
     </div>
-    <pre id="genJson"></pre>
-    <div style="display:flex;gap:10px;margin-top:12px;align-items:center;flex-wrap:wrap">
+    <div id="evidenceFields" class="form-grid">
+<label><span data-en="Measurement scope" data-zh="测试范围">Measurement scope</span><select id="scope"><option value="whole_network_silicon" data-en="Whole network" data-zh="整网实测">Whole network</option><option value="kernel_layer_projection" data-en="Kernel projection" data-zh="解码核投影">Kernel projection</option></select></label>
+<label><span data-en="Receipt filename" data-zh="回执文件名">Receipt filename</span><input id="receipt" placeholder="example.json"></label>
+<label>SHA-256<input id="digest" maxlength="64"></label>
+<label class="kernel"><span data-en="Model key" data-zh="模型标识">Model key</span><input id="modelKey"></label>
+<label class="kernel"><span data-en="Variant" data-zh="内核变体">Variant</span><input id="variant" value="t1_fold"></label>
+<label class="kernel">Batch<input id="batch" type="number" min="1" value="1"></label>
+<label class="source"><span data-en="Source URL" data-zh="源码地址">Source URL</span><input id="source" type="url"></label>
+<label class="source"><span data-en="Reproduction command" data-zh="复现命令">Reproduction command</span><input id="command"></label></div>
+<label id="refLabel"><span data-en="Citation" data-zh="文献引用">Citation</span><input id="citation"></label>
+<pre id="genJson"></pre>
+    <div>
       <button class="btn btn-primary" id="copyJsonBtn" data-en="Copy JSON" data-zh="复制 JSON">Copy JSON</button>
-      <span style="font-size:12.5px;color:#475569" id="modalHint">Then run: <code>python3 benchmarks/verify_submission.py benchmarks/submissions/&lt;id&gt;.json</code> &amp; open a PR.</span>
+      <span id="modalHint">Then run: <code>python3 benchmarks/verify_submission.py benchmarks/submissions/&lt;id&gt;.json</code> &amp; open a PR.</span>
     </div>
   </div>
-</div>
-
+</dialog>
 <script>
-const FALLBACK_ENTRIES = [
-  {id:"opennpu-v1-zcu102-qwen3-0p6b-t1",design_name:"OpenNPU v1.0",organization:"VIPLAB (Fudan Univ.) & StarSilicon",evidence_tier:"Tier-2",single_bitstream_general:true,model_families_supported:8,workload:"Qwen3-0.6B Decode (T=1, 28L kernel proj.)",family:"LLM W4",precision:"W4-g32",clock_mhz:139.986,throughput_value:33.66,throughput_unit:"tok/s",latency_ms:29.71,board_power_w:4.25,resources:{lut:207885,bram36:636.5,dsp:342},receipt_path:"receipts/silicon_7bin_decode.json",receipt_sha256:"see benchmarks/receipts/",notes:"Measured 7-Bin W4-g32 fold kernels on physical ZCU102.",derived:{lut_pct:75.85,bram_pct:69.79,dsp_pct:13.57,throughput_per_w:7.92,pareto_frontier:true}},
-  {id:"opennpu-v1-zcu102-smolvlm2-t1",design_name:"OpenNPU v1.0",organization:"VIPLAB (Fudan Univ.) & StarSilicon",evidence_tier:"Tier-2",single_bitstream_general:true,model_families_supported:8,workload:"SmolVLM2-256M Text Decode (T=1, 30L proj.)",family:"LLM W4",precision:"W4-g32",clock_mhz:139.986,throughput_value:115.12,throughput_unit:"tok/s",latency_ms:8.69,board_power_w:4.25,resources:{lut:207885,bram36:636.5,dsp:342},receipt_path:"receipts/silicon_7bin_decode.json",receipt_sha256:"see benchmarks/receipts/",notes:"Measured 7-Bin W4-g32 fold kernels on physical ZCU102.",derived:{lut_pct:75.85,bram_pct:69.79,dsp_pct:13.57,throughput_per_w:27.09,pareto_frontier:true}},
-  {id:"opennpu-v1-zcu102-resnet18",design_name:"OpenNPU v1.0",organization:"VIPLAB (Fudan Univ.) & StarSilicon",evidence_tier:"Tier-2",single_bitstream_general:true,model_families_supported:8,workload:"ResNet-18 (Full 10-stage ImageNet)",family:"CNN",precision:"BF16",clock_mhz:139.986,throughput_value:21.12,throughput_unit:"FPS",latency_ms:47.36,board_power_w:4.39,resources:{lut:207885,bram36:636.5,dsp:342},receipt_path:"receipts/wholenet_resnet18.json",receipt_sha256:"see benchmarks/receipts/",notes:"Full 10-stage real-weight inference on physical ZCU102.",derived:{lut_pct:75.85,bram_pct:69.79,dsp_pct:13.57,throughput_per_w:4.81,pareto_frontier:true}},
-  {id:"ref-llamaf-zcu102-tier4",design_name:"LlamaF (Paper Ref.)",organization:"Published Literature (ZCU102)",evidence_tier:"Tier-4",single_bitstream_general:false,model_families_supported:1,workload:"TinyLlama-1.1B Decode (Paper Reference)",family:"LLM W4",precision:"INT8",clock_mhz:200.0,throughput_value:1.5,throughput_unit:"tok/s",latency_ms:666.67,board_power_w:15.0,resources:{lut:146000,bram36:448,dsp:1094},receipt_path:null,receipt_sha256:null,notes:"Published Tier-4 literature anchor on ZCU102.",derived:{lut_pct:53.27,bram_pct:49.12,dsp_pct:43.41,throughput_per_w:0.1,pareto_frontier:false}}
-];
-
-const FAM_COLORS = {"LLM W4":"#059669","CNN":"#2563eb","ViT/Audio":"#7c3aed","SSM W4":"#d97706","Diffusion":"#e11d48","VLM":"#0891b2","Multi-Family":"#0f172a"};
-const SHORT_LABELS = {
-  "opennpu-v1-zcu102-smolvlm2-t1": "SmolVLM2 (27.1/W)",
-  "opennpu-v1-zcu102-qwen3-0p6b-t4": "Qwen3 T=4 (23.9/W)",
-  "opennpu-v1-zcu102-qwen3-0p6b-t1": "Qwen3 T=1 (7.9/W)",
-  "opennpu-v1-zcu102-whisper-tiny": "Whisper (8.5/W)",
-  "opennpu-v1-zcu102-resnet18": "ResNet-18 (4.8/W)",
-  "opennpu-v1-zcu102-mamba2-370m": "Mamba-2 (2.0/W)",
-  "opennpu-v1-zcu102-visage-all77": "Visage (4.5/W)",
-  "ref-llamaf-zcu102-tier4": "LlamaF Ref (0.1/W)"
+const el = id => document.getElementById(id);
+const all = selector => Array.from(document.querySelectorAll(selector));
+const tr = (en, cn) => zh ? cn : en;
+let zh = new URLSearchParams(location.search).get("lang")==="zh", entries = [], family = "ALL", selected = null, failed = false;
+const esc = s => String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const front = e => !!e.derived.pareto_frontier;
+const eff = e => e.derived.throughput_per_w;
+const names = {
+  "opennpu-v1-zcu102-smolvlm2-t1":["SmolVLM2 · T=1","SmolVLM2-256M 文本解码，T=1，30 层投影","实测 7-Bin W4-g32 内核，30 层投影，Fold 加速 1.258 倍。"],
+  "opennpu-v1-zcu102-qwen3-0p6b-t1":["Qwen3 · T=1","Qwen3-0.6B 解码，T=1，28 层投影","实测 7-Bin W4-g32 内核，28 层投影，Fold 加速 1.305 倍。"],
+  "opennpu-v1-zcu102-qwen3-0p6b-t4":["Qwen3 · T=4","Qwen3-0.6B 推测树，T=4，28 层投影","基于实板内核的四节点推测树验证投影，单位为每秒节点数。"],
+  "opennpu-v1-zcu102-whisper-tiny":["Whisper-Tiny","Whisper-Tiny，11 阶段语音整网","ZCU102 运行 11 阶段真实权重语音网络。"],
+  "opennpu-v1-zcu102-resnet18":["ResNet-18","ResNet-18，10 阶段 ImageNet 整网","ZCU102 运行 10 阶段真实权重整网，ImageNet 首选类别完全一致。"],
+  "opennpu-v1-zcu102-mamba2-370m":["Mamba-2 370M","Mamba-2 370M，145 阶段状态空间模型","使用同一冻结比特流，完成 145 阶段真实权重整网执行。"],
+  "opennpu-v1-zcu102-visage-all77":["Visage-Image","Visage-Image，77 阶段扩散生图","实板生成 256 × 256 人像，张量 PSNR 为 59.48 dB，SSIM 为 0.9996。"],
+  "ref-llamaf-zcu102-tier4":["LlamaF","TinyLlama-1.1B 解码，文献数据","文献对照采用专用比特流、不同模型规模及 INT8 精度。"]
 };
-const I18N = {
-  en: {
-    famSuffix: "fam",
-    paretoTitle: "Pareto Frontier",
-    noMatch: "No matching submissions.",
-    resources: "Resources",
-    rawReceipt: "Raw Receipt",
-    sha256: "SHA-256 Digest",
-    citation: "Citation",
-    pubRef: "Published reference",
-    xAxis: "Model Families on Single Frozen Bitstream",
-    yAxis: "Efficiency (Rate / W, log)",
-    copied: "Copied!",
-    copy: "Copy JSON",
-    modalHint: 'Then run: <code>python3 benchmarks/verify_submission.py benchmarks/submissions/&lt;id&gt;.json</code> &amp; open a PR.'
-  },
-  zh: {
-    famSuffix: "家族",
-    paretoTitle: "帕累托前沿",
-    noMatch: "暂无匹配的榜单条目。",
-    resources: "硬件资源",
-    rawReceipt: "原始硅片回执",
-    sha256: "SHA-256 摘要",
-    citation: "参考文献",
-    pubRef: "已发表文献锚点",
-    xAxis: "单一冻结比特流支持的模型家族数量",
-    yAxis: "能效比（吞吐率 / W，对数坐标）",
-    copied: "已复制！",
-    copy: "复制 JSON",
-    modalHint: '随后运行：<code>python3 benchmarks/verify_submission.py benchmarks/submissions/&lt;id&gt;.json</code> 并提交 PR。'
-  }
-};
-
-let allEntries = FALLBACK_ENTRIES;
-let activeFam = "ALL";
-let activeSort = "tier";
-let selectedId = null;
-let lang = "en";
-
-function renderLeaderboard() {
-  const t = I18N[lang];
-  let rows = allEntries.filter(e => activeFam === "ALL" || e.family === activeFam);
-  const tr = {"Tier-1":1,"Tier-2":2,"Tier-3":3,"Tier-4":4};
+const scope = e => ({
+  kernel_layer_projection: tr("Projection","逐层投影"),
+  whole_network_silicon: tr("Measured","整网实测"),
+  published_literature: tr("Literature","文献引用")
+})[e.scope_type];
+const nameOf = e => names[e.id]?.[0] || String(e.workload || e.design_name);
+function showBoard() {
+  const rows = entries.filter(e => family === "ALL" || e.family === family);
+  const order = el("sortSel").value;
   rows.sort((a,b) => {
-    if (activeSort === "throughput") return b.throughput_value - a.throughput_value;
-    if (activeSort === "eff") return (b.derived.throughput_per_w || 0) - (a.derived.throughput_per_w || 0);
-    if (activeSort === "lut") return a.resources.lut - b.resources.lut;
-    return (tr[a.evidence_tier]-tr[b.evidence_tier]) || (b.throughput_value - a.throughput_value);
+    const byUnit = a.throughput_unit.localeCompare(b.throughput_unit);
+    if (order === "throughput") return byUnit || b.throughput_value-a.throughput_value;
+    if (order === "eff") return byUnit || (eff(b) ?? -1)-(eff(a) ?? -1);
+    if (order === "lut") return a.resources.lut-b.resources.lut;
+    return a.evidence_tier.localeCompare(b.evidence_tier);
   });
-  if (!rows.find(r => r.id === selectedId)) selectedId = rows[0] ? rows[0].id : null;
-
-  const tb = document.getElementById("lbBody");
-  tb.innerHTML = "";
-  rows.forEach(e => {
-    const trEl = document.createElement("tr");
-    if (e.id === selectedId) trEl.className = "selected";
-    const star = e.derived.pareto_frontier ? `<span class="pareto-star" title="${t.paretoTitle}">★</span>` : "";
-    const pwr = e.board_power_w != null ? e.board_power_w.toFixed(2) + " W" : "N/R";
-    trEl.innerHTML = `<td class="nowrap"><strong>${e.design_name}</strong>${star}<br><span style="font-size:11.3px;color:#64748b">${e.model_families_supported} ${t.famSuffix} · ${e.precision}</span></td>
-      <td class="nowrap"><span class="tier-badge t-${e.evidence_tier}">${e.evidence_tier}</span></td>
-      <td>${e.workload}</td>
-      <td class="nowrap"><strong>${e.throughput_value.toFixed(2)} ${e.throughput_unit}</strong><br><span style="font-size:11.3px;color:#64748b">${e.latency_ms.toFixed(2)} ms</span></td>
-      <td class="nowrap">${pwr}</td>
-      <td class="nowrap">${e.derived.lut_pct.toFixed(1)}%</td>`;
-    trEl.addEventListener("click", () => { selectedId = e.id; renderLeaderboard(); });
-    tb.appendChild(trEl);
-  });
-
-  renderScatter(rows);
-  renderDetail(rows.find(r => r.id === selectedId));
-}
-
-function renderScatter(rows) {
-  const t = I18N[lang];
-  const svg = document.getElementById("paretoSvg");
-  const W = 470, H = 318, x1 = 58, x2 = 448, y1 = 22, y2 = 258;
-  const maxEff = Math.max(30, ...rows.map(r => r.derived.throughput_per_w || 0.1));
-  const minLog = Math.log10(0.06);
-  const maxLog = Math.log10(maxEff * 1.45);
-  const sx = f => x1 + ((f - 0.5) / 8.3) * (x2 - x1);
-  const sy = v => y2 - ((Math.log10(Math.max(0.06, v)) - minLog) / (maxLog - minLog)) * (y2 - y1);
-
-  let out = `<rect x="${x1}" y="${y1}" width="${x2-x1}" height="${y2-y1}" rx="6" fill="#ffffff" stroke="#cbd5e1"/>`;
-
-  // Horizontal log Y-axis gridlines & numeric labels
-  const yTicks = [0.1, 1, 5, 10, 30].filter(v => v <= maxEff * 1.25);
-  yTicks.forEach(v => {
-    const y = sy(v);
-    out += `<line x1="${x1}" y1="${y.toFixed(1)}" x2="${x2}" y2="${y.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3"/>`;
-    out += `<text x="${x1-7}" y="${(y+3.5).toFixed(1)}" font-size="10" fill="#64748b" text-anchor="end">${v}</text>`;
-  });
-
-  // Vertical X-axis gridlines & integer family ticks
-  for (let f = 1; f <= 8; f++) {
-    const x = sx(f);
-    out += `<line x1="${x.toFixed(1)}" y1="${y1}" x2="${x.toFixed(1)}" y2="${y2}" stroke="#f1f5f9"/>`;
-    out += `<text x="${x.toFixed(1)}" y="${y2+16}" font-size="10" fill="#64748b" text-anchor="middle">${f}</text>`;
+  const current = rows.find(e => e.id === selected) || rows[0];
+  selected = current?.id;
+  el("status").textContent = failed ? tr("The leaderboard could not load. Reload to try again.","未能读取榜单，请重新加载。") :
+    !entries.length ? tr("Loading measurements…","正在读取数据…") :
+    !rows.length ? tr("No matching entries.","当前没有匹配记录。") : "";
+  el("lbBody").replaceChildren();
+  for (const e of rows) {
+    const row = el("lbBody").insertRow();
+    row.className = e.id === selected ? "selected" : "";
+    const cell = text => { row.insertCell().innerHTML = text; };
+    cell('<button aria-pressed="'+(e.id===selected)+'">'+esc(nameOf(e))+(front(e)?' <b>◆</b>':'')+'</button><small>'+esc(e.design_name)+' · '+esc(e.precision)+'</small>');
+    cell(esc(e.evidence_tier)+'<small>'+scope(e)+'</small>');
+    cell('<strong>'+e.throughput_value.toFixed(2)+' '+esc(e.throughput_unit)+'</strong><small>'+e.latency_ms.toFixed(2)+' ms</small>');
+    cell(e.board_power_w == null ? '—' : e.board_power_w.toFixed(2)+' W');
+    cell(e.derived.lut_pct.toFixed(2)+'%');
+    row.onclick = () => { selected=e.id; showBoard(); el("lbBody").rows[rows.indexOf(e)].querySelector("button").focus({preventScroll:true}); };
   }
-
-  out += `<text x="${(x1+x2)/2}" y="${H-28}" font-size="11" font-weight="700" fill="#334155" text-anchor="middle">${t.xAxis}</text>`;
-  out += `<text x="15" y="${(y1+y2)/2}" font-size="11" font-weight="700" fill="#334155" text-anchor="middle" transform="rotate(-90 15 ${(y1+y2)/2})">${t.yAxis}</text>`;
-
-  // Compute non-overlapping point coordinates (gentle horizontal jitter for stacked x=8 cluster)
-  const pts = rows.map((r, idx) => {
-    const eff = r.derived.throughput_per_w || 0.1;
-    const sameX = rows.filter(o => o.model_families_supported === r.model_families_supported);
-    const rank = sameX.findIndex(o => o.id === r.id);
-    const jitter = sameX.length > 1 ? ((rank % 3) - 1) * 5.5 : 0;
-    return {
-      r,
-      cx: sx(r.model_families_supported) + jitter,
-      cy: Math.max(y1 + 12, Math.min(y2 - 12, sy(eff))),
-      eff
-    };
-  });
-
-  // Connect best-in-class frontier envelope (leftmost reference to top x=8 frontier)
-  const sortedByX = [...pts].sort((a, b) => a.r.model_families_supported - b.r.model_families_supported || b.eff - a.eff);
-  const byX = new Map();
-  sortedByX.forEach(p => { if (!byX.has(p.r.model_families_supported)) byX.set(p.r.model_families_supported, p); });
-  const env = [...byX.values()];
-  if (env.length >= 2) {
-    const pStr = env.map(p => `${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(" ");
-    out += `<polyline points="${pStr}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-  }
-
-  // Collision-free callout labels for key points (always show selected + well-separated anchors)
-  const placedLabels = [];
-  const labelOrder = [...pts].sort((a, b) => (b.r.id === selectedId ? 1 : 0) - (a.r.id === selectedId ? 1 : 0) || b.eff - a.eff);
-  labelOrder.forEach(p => {
-    const lbl = SHORT_LABELS[p.r.id] || p.r.design_name;
-    const isRightSide = p.cx > (x1 + x2) * 0.6;
-    const lx = isRightSide ? p.cx - 12 : p.cx + 12;
-    const anchor = isRightSide ? "end" : "start";
-    let ly = p.cy + 3.5;
-    // Check collision against previously placed labels
-    const collides = placedLabels.some(pl => Math.abs(pl.y - ly) < 13 && pl.side === anchor);
-    if (collides) {
-      if (p.r.id === selectedId) {
-        ly = Math.max(y1 + 14, Math.min(y2 - 6, ly - 14));
-      } else {
-        return;
-      }
-    }
-    placedLabels.push({ y: ly, side: anchor });
-    const fw = p.r.id === selectedId ? "700" : "600";
-    const fc = p.r.id === selectedId ? "#0f172a" : "#475569";
-    out += `<line x1="${p.cx.toFixed(1)}" y1="${p.cy.toFixed(1)}" x2="${(isRightSide ? lx + 3 : lx - 3).toFixed(1)}" y2="${(ly - 3).toFixed(1)}" stroke="#cbd5e1" stroke-width="0.9"/>`;
-    out += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" font-size="9.4" font-weight="${fw}" fill="${fc}" text-anchor="${anchor}">${lbl}</text>`;
-  });
-
-  // Draw dots on top
-  pts.forEach(p => {
-    const col = FAM_COLORS[p.r.family] || "#2563eb";
-    const isSel = p.r.id === selectedId;
-    if (isSel) out += `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="11.5" fill="${col}" opacity="0.22"/>`;
-    out += `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${isSel ? 6.8 : 5.4}" fill="${col}" stroke="${isSel ? '#0f172a' : '#ffffff'}" stroke-width="1.8" style="cursor:pointer" data-id="${p.r.id}"/>`;
-  });
-
-  // Compact bottom color legend inside SVG
-  const legItems = [["LLM W4","#059669"],["CNN","#2563eb"],["ViT/Audio","#7c3aed"],["SSM W4","#d97706"],["Diffusion","#e11d48"]];
-  let lx = 66;
-  legItems.forEach(([name, col]) => {
-    out += `<circle cx="${lx}" cy="${H-10}" r="3.8" fill="${col}"/>`;
-    out += `<text x="${lx+7}" y="${H-6.5}" font-size="9.5" font-weight="600" fill="#475569">${name}</text>`;
-    lx += name.length * 5.8 + 26;
-  });
-
-  svg.innerHTML = out;
-  svg.querySelectorAll("circle[data-id]").forEach(c => {
-    c.addEventListener("click", () => { selectedId = c.getAttribute("data-id"); renderLeaderboard(); });
-  });
+  scatter(rows, current);
+  detail(current);
 }
 
-function renderDetail(e) {
-  const t = I18N[lang];
-  const box = document.getElementById("detailBox");
-  if (!e) { box.textContent = t.noMatch; return; }
-  const r = e.resources;
-  const rec = e.receipt_path
-    ? `<div><strong>${t.rawReceipt}:</strong> <code>benchmarks/${e.receipt_path}</code></div>
-       <div style="margin-top:4px"><strong>${t.sha256}:</strong><span class="sha-pill">${e.receipt_sha256}</span></div>`
-    : `<div><strong>${t.citation}:</strong> ${e.citation || t.pubRef}</div>`;
-  box.innerHTML = `<div style="font-weight:800;color:#0f172a;margin-bottom:4px">${e.design_name} · ${e.workload}</div>
-    <div><strong>${t.resources}:</strong> ${r.lut.toLocaleString()} LUT (${e.derived.lut_pct}%) · ${r.bram36} BRAM36 (${e.derived.bram_pct}%) · ${r.dsp} DSP (${e.derived.dsp_pct}%) @ ${e.clock_mhz.toFixed(2)} MHz</div>
-    ${rec}
-    <div style="margin-top:5px;color:#475569">${e.notes || ""}</div>`;
-}
-
-// Filters & sort
-document.querySelectorAll("#famFilters .f-btn").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll("#famFilters .f-btn").forEach(x => x.classList.remove("active"));
-  b.classList.add("active");
-  activeFam = b.dataset.fam;
-  renderLeaderboard();
-}));
-document.getElementById("sortSel").addEventListener("change", e => { activeSort = e.target.value; renderLeaderboard(); });
-
-// Visual tabs
-document.querySelectorAll("#vizTabs .pill-tab").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll("#vizTabs .pill-tab").forEach(x => x.classList.remove("active"));
-  document.querySelectorAll(".viz-pane").forEach(p => p.classList.remove("active"));
-  b.classList.add("active");
-  document.getElementById(b.dataset.viz).classList.add("active");
-}));
-
-// Complete bilingual toggle
-function applyLanguage() {
-  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
-  document.querySelectorAll("[data-en]").forEach(el => {
-    el.textContent = el.getAttribute("data-" + lang);
-  });
-  document.getElementById("modalHint").innerHTML = I18N[lang].modalHint;
-  renderLeaderboard();
-}
-document.getElementById("langBtn").addEventListener("click", () => {
-  lang = lang === "en" ? "zh" : "en";
-  applyLanguage();
-});
-
-// Submit modal & live JSON builder
-const modal = document.getElementById("submitModal");
-function buildSubmissionJson() {
-  const tier = document.getElementById("fTier").value;
-  const obj = {
-    schema_version: "opennpu.benchmark.v1",
-    id: document.getElementById("fId").value.trim(),
-    design_name: document.getElementById("fName").value.trim(),
-    organization: document.getElementById("fOrg").value.trim(),
-    board: "ZCU102",
-    fpga_part: "xczu9eg-ffvb1156-2-e",
-    evidence_tier: tier,
-    single_bitstream_general: Number(document.getElementById("fNFam").value) > 1,
-    model_families_supported: Number(document.getElementById("fNFam").value),
-    workload: document.getElementById("fWork").value.trim(),
-    family: document.getElementById("fFam").value,
-    precision: document.getElementById("fPrec").value.trim(),
-    scope_type: tier === "Tier-4" ? "published_literature" : "whole_network_silicon",
-    clock_mhz: Number(document.getElementById("fClk").value),
-    throughput_value: Number(document.getElementById("fThru").value),
-    throughput_unit: document.getElementById("fUnit").value,
-    latency_ms: Number(document.getElementById("fLat").value),
-    board_power_w: Number(document.getElementById("fPwr").value),
-    resources: {
-      lut: Number(document.getElementById("fLut").value),
-      bram36: Number(document.getElementById("fBram").value),
-      dsp: Number(document.getElementById("fDsp").value)
-    },
-    receipt_path: tier === "Tier-4" ? null : "receipts/<your_raw_receipt>.json",
-    receipt_sha256: tier === "Tier-4" ? null : "<64_hex_sha256>",
-    receipt_recompute: tier === "Tier-4" ? null : { mode: "wholenet_cycles" },
-    source_url: tier === "Tier-1" ? "https://github.com/<org>/<repo>" : null,
-    repro_command: tier === "Tier-1" ? "make build && ./run_bench.sh" : null,
-    notes: "Submitted via OpenNPU Pareto Leaderboard."
+function scatter(rows,current) {
+  const svg=el("paretoSvg");
+  svg.replaceChildren();
+  el("unit").textContent = current ? current.throughput_unit+" / W" : "";
+  if(!current) return;
+  // Plot a single rate unit. Pareto status comes from the verified JSON, not this projection.
+  const points=rows.filter(e => e.throughput_unit===current.throughput_unit && eff(e)>0);
+  const fMax=Math.max(8,...points.map(e=>e.model_families_supported));
+  const lo=Math.floor(Math.log10(Math.min(1,...points.map(eff))));
+  const hi=Math.ceil(Math.log10(Math.max(10,...points.map(eff))));
+  const x=e=>51+(e-1)*335/(fMax-1);
+  const y=e=>224-(e-lo)*198/(hi-lo);
+  const node=(type,attrs,label)=>{
+    const n=document.createElementNS("http://www.w3.org/2000/svg",type);
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+    if(label!==undefined)n.textContent=label;
+    svg.append(n);
+    return n;
   };
-  document.getElementById("genJson").textContent = JSON.stringify(obj, null, 2);
+  const text=(a,b,s,anchor="middle")=>node("text",{x:a,y:b,"text-anchor":anchor},s);
+  svg.setAttribute("aria-label",tr("Efficiency by number of model families","能效与家族覆盖数")+" · "+el("unit").textContent);
+  for(let k=lo;k<=hi;k++){
+    node("line",{x1:51,y1:y(k),x2:386,y2:y(k)});
+    text(41,y(k)+4,Number((10**k).toPrecision(3)),"end");
+  }
+  for(let i=1;i<=fMax;i++){
+    if(i!==fMax && (i-1)%Math.ceil(fMax/8))continue;
+    node("line",{x1:x(i),y1:26,x2:x(i),y2:224});
+    text(x(i),245,i);
+  }
+  text(217,275,tr("Families per bitstream  ·  log efficiency","单一比特流支持的家族数  ·  能效为对数轴"));
+  const placed=[];
+  for(const e of points.sort((a,b)=>Number(b===current)-Number(a===current))){
+    const px=x(e.model_families_supported), py=y(Math.log10(eff(e))), left=px>216;
+    const active=e===current, label=nameOf(e)+"  ·  "+eff(e).toFixed(2);
+    const pos=[0,-24,24,-48,48].map(v=>v+py).find(v=>v>10&&v<=224&&!placed.some(p=>Math.abs(p-v)<20));
+    if(pos!==undefined) {
+      placed.push(pos);
+      const lx=px+(left?-18:18);
+      if(pos!==py)node("line",{x1:px,y1:py,x2:lx,y2:pos,class:"leader"});
+      const tag=text(lx,pos+4,label,(left?"end":"start"));
+      tag.setAttribute("class",active?"active":"");
+      if(tag.getComputedTextLength()>195)tag.textContent=label.slice(0,12)+"…  "+eff(e).toFixed(2);
+      tag.style.cursor="pointer";
+      tag.onclick=()=>{selected=e.id;showBoard();};
+    }
+    if(active)node("circle",{cx:px,cy:py,r:12,class:"halo"});
+    const circle=node("circle",{cx:px,cy:py,r:6,tabindex:0,role:"button","aria-label":label,"aria-pressed":active,"data-id":e.id});
+    circle.onclick=()=>{selected=e.id;showBoard();all("#paretoSvg [data-id]").find(c=>c.dataset.id===e.id)?.focus({preventScroll:true});};
+    circle.onkeydown=event=>{if(["Enter"," "].includes(event.key)){event.preventDefault();circle.onclick();}};
+  }
 }
-["openSubmitBtn","openSubmitHero"].forEach(id => document.getElementById(id).addEventListener("click", () => { buildSubmissionJson(); modal.classList.add("open"); }));
-document.getElementById("closeSubmit").addEventListener("click", () => modal.classList.remove("open"));
-modal.addEventListener("click", e => { if (e.target === modal) modal.classList.remove("open"); });
-modal.querySelectorAll("input, select").forEach(el => el.addEventListener("input", buildSubmissionJson));
-document.getElementById("copyJsonBtn").addEventListener("click", () => {
-  if (navigator.clipboard) navigator.clipboard.writeText(document.getElementById("genJson").textContent);
-  document.getElementById("copyJsonBtn").textContent = I18N[lang].copied;
-  setTimeout(() => { document.getElementById("copyJsonBtn").textContent = I18N[lang].copy; }, 1400);
+function detail(e) {
+  const box=el("detailBox");
+  if (!e) {box.replaceChildren();return;}
+  const r=e.resources, d=e.derived;
+  const path=e.receipt_path;
+  const full=zh && names[e.id]?names[e.id][1]:e.workload;
+  const notes=zh && names[e.id]?names[e.id][2]:e.notes;
+  let out='<strong>'+esc(full)+'</strong><p>'+esc(notes || "")+'</p>';
+  out+='<p>'+r.lut.toLocaleString("en-US")+' LUT ('+d.lut_pct+'%) · '+r.bram36+' BRAM36 ('+d.bram_pct+'%) · '+r.dsp+' DSP ('+d.dsp_pct+'%)<br>'+(e.board_power_w==null?'':e.board_power_w.toFixed(2)+' W · ')+e.clock_mhz.toFixed(3)+' MHz · '+e.model_families_supported+tr(" families"," 个家族")+'</p>';
+  if(path) {
+    out+='<a target="_blank" rel="noopener" href="https://github.com/yanxi-lin/OpenNPU/blob/main/benchmarks/'+path.split('/').map(encodeURIComponent).join('/')+'">'+tr("Raw receipt","原始回执")+' ↗</a> <code>'+esc(path)+'</code><code>SHA-256 '+esc(e.receipt_sha256)+'</code>';
+  } else out+='<p>'+esc(e.citation || "")+'</p>';
+  box.innerHTML=out;
+}
+all(".f-btn").forEach(b=>b.onclick=()=>{
+  family=b.dataset.fam;
+  all(".f-btn").forEach(v=>{v.classList.toggle("active",b===v);v.setAttribute("aria-pressed",b===v);});
+  showBoard();
 });
+el("sortSel").onchange=showBoard;
+all(".pill-tab").forEach(b=>b.onclick=()=>{
+  all(".pill-tab").forEach(v=>v.setAttribute("aria-pressed",v===b));
+  all(".viz-pane").forEach(v=>v.hidden=v.id!==b.dataset.viz);
+});
+const viewer=el("viewer"), modal=el("submitModal");
+function magnify(large) {
+  viewer.classList.toggle("large",large);
+  el("scaleBtn").textContent=large?tr("Fit","适应窗口"):tr("Enlarge","放大");
+}
+all(".zoom").forEach(b=>b.onclick=()=>{
+  const original=b.querySelector("img"), img=viewer.querySelector("img");
+  img.src=original.src;
+  img.alt=original.alt;
+  magnify(false);
+  viewer.showModal();
+  viewer.querySelector(".canvas").scrollTo(0,0);
+});
+el("scaleBtn").onclick=()=>magnify(!viewer.classList.contains("large"));
+viewer.querySelector("img").onclick=el("scaleBtn").onclick;
+el("closeZoom").onclick=()=>viewer.close();
+el("closeSubmit").onclick=()=>modal.close();
+[viewer,modal].forEach(d=>d.onclick=e=>{if(e.target===d)d.close();});
+function menu(open) {
+  el("nav").classList.toggle("open",open);
+  el("menuBtn").setAttribute("aria-expanded",open);
+}
+el("menuBtn").onclick=()=>menu(!el("nav").classList.contains("open"));
+el("nav").onclick=()=>menu(false);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")menu(false);});
+function language(){
+  document.documentElement.lang=tr("en","zh-CN");
+  el("langBtn").textContent=tr("中文","EN");
+  el("langBtn").lang=tr("zh-CN","en");
+  document.title=tr("OpenNPU v1.0 · FPGA architecture and ZCU102 Pareto leaderboard","OpenNPU v1.0 · FPGA 微架构与 ZCU102 帕累托榜单");
+  all("[data-en]").forEach(n=>n.textContent=tr(n.dataset.en,n.dataset.zh));
+  all(".zoom").forEach(b=>{
+    const alt=tr(b.dataset.altEn,b.dataset.altZh);
+    const img=b.querySelector("img");
+    img.alt=alt;
+    const src=img.getAttribute("src").replace(/(_zh)?\.(svg|png)$/,zh?"_zh.$2":".$2");
+    if (img.getAttribute("src")!==src) img.setAttribute("src",src);
+    b.nextElementSibling.querySelector("a").href=src;
+    b.setAttribute("aria-label",tr("Enlarge ","放大查看")+alt);
+  });
+  ["closeZoom","closeSubmit"].forEach(id=>el(id).setAttribute("aria-label",tr("Close","关闭")));
+  el("sortSel").setAttribute("aria-label",tr("Sort entries","榜单排序"));
+  el("modalHint").textContent=tr("Verify the completed file and open a PR. ","补全文件后运行校验，再发起 PR。")+"python3 benchmarks/verify_submission.py benchmarks/submissions/<id>.json";
+  el("copyJsonBtn").textContent=tr("Copy JSON","复制 JSON");
+  showBoard();
+}
+el("langBtn").onclick=()=>{
+  zh=!zh;
+  const url=new URL(location.href);
+  if(zh)url.searchParams.set("lang","zh");
+  else url.searchParams.delete("lang");
+  if(url.protocol!=="file:")history.replaceState(null,"",url);
+  language();
+};
 
-// Load live leaderboard JSON when served via HTTP(S)
-fetch("data/leaderboard.json")
-  .then(r => r.ok ? r.json() : null)
-  .then(d => { if (d && Array.isArray(d.entries) && d.entries.length) { allEntries = d.entries; renderLeaderboard(); } })
-  .catch(() => {});
-renderLeaderboard();
+function buildSubmissionJson(){
+  const v=id=>el(id).value.trim(), n=id=>Number(v(id));
+  const tier=v("fTier"), ref=tier==="Tier-4", kernel=v("scope")==="kernel_layer_projection";
+  el("evidenceFields").hidden=ref;
+  el("refLabel").hidden=!ref;
+  all(".source").forEach(l=>l.hidden=tier!=="Tier-1");
+  all(".kernel").forEach(l=>l.hidden=!kernel);
+  const obj={
+    schema_version:"opennpu.benchmark.v1",id:v("fId"),design_name:v("fName"),organization:v("fOrg"),
+    board:"ZCU102",fpga_part:"xczu9eg-ffvb1156-2-e",evidence_tier:tier,
+    single_bitstream_general:n("fNFam")>1,model_families_supported:n("fNFam"),workload:v("fWork"),
+    family:v("fFam"),precision:v("fPrec"),scope_type:ref?"published_literature":v("scope"),
+    clock_mhz:n("fClk"),throughput_value:n("fThru"),throughput_unit:v("fUnit"),latency_ms:n("fLat"),
+    board_power_w:n("fPwr"),resources:{lut:n("fLut"),bram36:n("fBram"),dsp:n("fDsp")},
+    receipt_path:ref?null:"receipts/"+(v("receipt")||"<receipt>.json"),
+    receipt_sha256:ref?null:v("digest")||"<64_hex_sha256>",
+    receipt_recompute:ref?null:kernel?{mode:"7bin_layer_projection",model_key:v("modelKey"),variant:v("variant"),batch:n("batch")}:{mode:"wholenet_cycles"},
+    source_url:tier==="Tier-1"?v("source"):null,repro_command:tier==="Tier-1"?v("command"):null,
+    citation:ref?v("citation"):null,notes:"Submitted via OpenNPU Pareto Leaderboard."
+  };
+  el("genJson").textContent=JSON.stringify(obj,null,2);
+}
+["openSubmitBtn","openSubmitHero"].forEach(id=>el(id).onclick=()=>{buildSubmissionJson();modal.showModal();modal.scrollTop=0;});
+modal.oninput=buildSubmissionJson;
+el("copyJsonBtn").onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(el("genJson").textContent);
+    el("copyJsonBtn").textContent=tr("Copied","已复制");
+  }catch{
+    window.getSelection().selectAllChildren(el("genJson"));
+    el("copyJsonBtn").textContent=tr("Press Ctrl/Cmd + C","请按 Ctrl/Cmd + C");
+  }
+  setTimeout(()=>el("copyJsonBtn").textContent=tr("Copy JSON","复制 JSON"),2000);
+};
+all(".f-btn").forEach(b=>b.setAttribute("aria-pressed",b.dataset.fam===family));
+language();
+fetch("data/leaderboard.json").then(r=>r.json()).then(data=>{
+  entries=data.entries;
+  showBoard();
+}).catch(()=>{failed=true;showBoard();});
+
 </script>
 </body>
 </html>

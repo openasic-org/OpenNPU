@@ -1,208 +1,244 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 680" width="1180" height="680" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
-  <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#f8fafc"/>
-      <stop offset="100%" stop-color="#f1f5f9"/>
-    </linearGradient>
-    <linearGradient id="psGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#1e293b"/>
-    </linearGradient>
-    <linearGradient id="peGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#eff6ff"/>
-      <stop offset="100%" stop-color="#dbeafe"/>
-    </linearGradient>
-    <linearGradient id="vpuGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5f3ff"/>
-      <stop offset="100%" stop-color="#ede9fe"/>
-    </linearGradient>
-    <linearGradient id="memGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ecfdf5"/>
-      <stop offset="100%" stop-color="#d1fae5"/>
-    </linearGradient>
-    <linearGradient id="ctrlGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fffbeb"/>
-      <stop offset="100%" stop-color="#fef3c7"/>
-    </linearGradient>
-    <filter id="shadow" x="-4%" y="-4%" width="108%" height="112%">
-      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
-    </filter>
-    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#2563eb"/>
-    </marker>
-    <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#059669"/>
-    </marker>
-    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#d97706"/>
-    </marker>
-    <marker id="arrPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#7c3aed"/>
-    </marker>
-  </defs>
-
-  <!-- Canvas Background -->
-  <rect x="0" y="0" width="1180" height="680" rx="16" fill="url(#bgGrad)" stroke="#cbd5e1" stroke-width="1.5"/>
-
-  <!-- Header -->
-  <text x="34" y="42" font-size="23" font-weight="800" fill="#0f172a">OpenNPU v1.0 · SoC &amp; Microarchitecture</text>
-  <text x="34" y="64" font-size="13" fill="#475569">Single Frozen Bitstream · Zero Model Specialization · ZCU102 (XCZU9EG) · VIPLAB (Fudan Univ.) &amp; StarSilicon</text>
-  <rect x="850" y="24" width="296" height="36" rx="18" fill="#0f172a"/>
-  <text x="998" y="47" font-size="12.5" font-weight="700" fill="#38bdf8" text-anchor="middle">139.99 MHz Shell  ·  279.97 MHz Matrix (1:2)</text>
-
-  <!-- Host PS Band -->
-  <g filter="url(#shadow)">
-    <rect x="34" y="84" width="1112" height="90" rx="12" fill="url(#psGrad)"/>
-  </g>
-  <text x="56" y="110" font-size="14.5" font-weight="700" fill="#f8fafc">Zynq UltraScale+ Processing System (Quad-Core ARM Cortex-A53 · Linux 5.15)</text>
-
-  <rect x="56" y="122" width="248" height="38" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
-  <text x="180" y="139" font-size="12" font-weight="700" fill="#38bdf8" text-anchor="middle">opennpu CLI &amp; Resident Runtime</text>
-  <text x="180" y="154" font-size="10.5" fill="#cbd5e1" text-anchor="middle">C11 single-process serve-resident</text>
-
-  <rect x="322" y="122" width="242" height="38" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
-  <text x="443" y="139" font-size="12" font-weight="700" fill="#34d399" text-anchor="middle">libopennpu_hal &amp; ggml Backend</text>
-  <text x="443" y="154" font-size="10.5" fill="#cbd5e1" text-anchor="middle">Single-truth CSR FSM · 18-rail INA226</text>
-
-  <rect x="582" y="122" width="252" height="38" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
-  <text x="708" y="139" font-size="12" font-weight="700" fill="#fbbf24" text-anchor="middle">opennpu_mem.ko (GPL-2.0-only)</text>
-  <text x="708" y="154" font-size="10.5" fill="#cbd5e1" text-anchor="middle">40-bit 3-Pool High/Buddy/CMA Allocator</text>
-
-  <rect x="852" y="122" width="272" height="38" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>
-  <text x="988" y="139" font-size="12" font-weight="700" fill="#f8fafc" text-anchor="middle">PS DDR4-2400 (4 GiB · 64-bit)</text>
-  <text x="988" y="154" font-size="10.5" fill="#94a3b8" text-anchor="middle">Low (&lt;2 GiB) + High (0x8_0000_0000) · 19.2 GB/s peak</text>
-
-  <!-- Vertical Bus Arrows from PS to PL -->
-  <line x1="168" y1="174" x2="168" y2="220" stroke="#d97706" stroke-width="2.4" marker-end="url(#arrAmber)"/>
-  <rect x="74" y="183" width="188" height="24" rx="5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
-  <text x="168" y="199" font-size="11" font-weight="700" fill="#92400e" text-anchor="middle">HPM0 AXI-Lite 32b (0xA000_0000)</text>
-
-  <line x1="650" y1="174" x2="650" y2="220" stroke="#059669" stroke-width="3.2" marker-end="url(#arrGreen)" marker-start="url(#arrGreen)"/>
-  <rect x="444" y="183" width="412" height="24" rx="5" fill="#d1fae5" stroke="#10b981" stroke-width="1"/>
-  <text x="650" y="199" font-size="11.5" font-weight="700" fill="#065f46" text-anchor="middle">6 × 128-bit Direct AXI4 Masters (4×HP0..3 + 2×HPC0..1 · 96 B/cyc)</text>
-
-  <!-- PL Outer Frame -->
-  <rect x="34" y="222" width="1112" height="390" rx="14" fill="#ffffff" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="7 4"/>
-  <text x="52" y="244" font-size="12.5" font-weight="700" fill="#334155">Programmable Logic (PL · OpenNPU v1.0 Core · 100% Open-Source SystemVerilog under rtl/)</text>
-
-  <!-- Left Column: Control & Scheduling -->
-  <g filter="url(#shadow)">
-    <rect x="52" y="258" width="234" height="336" rx="11" fill="url(#ctrlGrad)" stroke="#f59e0b" stroke-width="1.5"/>
-  </g>
-  <text x="68" y="282" font-size="14" font-weight="800" fill="#92400e">Control &amp; Dispatch</text>
-  <text x="68" y="298" font-size="11" fill="#b45309">rtl/control/ · 139.99 MHz</text>
-
-  <rect x="66" y="312" width="206" height="48" rx="8" fill="#ffffff" stroke="#fcd34d"/>
-  <text x="169" y="332" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">AXI-Lite CSR &amp; Task Table</text>
-  <text x="169" y="349" font-size="10.5" fill="#475569" text-anchor="middle">START/ACK FSM · 0x098 FIRST_ERR</text>
-
-  <rect x="66" y="370" width="206" height="54" rx="8" fill="#ffffff" stroke="#fcd34d"/>
-  <text x="169" y="390" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">Instruction Fetch &amp; Check</text>
-  <text x="169" y="406" font-size="10.5" fill="#475569" text-anchor="middle">64B descriptors · 2D Micro-Loop</text>
-  <text x="169" y="419" font-size="10.5" fill="#475569" text-anchor="middle">Hardware legality guard</text>
-
-  <rect x="66" y="434" width="206" height="66" rx="8" fill="#ffffff" stroke="#fcd34d"/>
-  <text x="169" y="454" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">3-Engine Issue Scheduler</text>
-  <text x="169" y="471" font-size="10.5" fill="#475569" text-anchor="middle">Concurrent DMA ‖ PE ‖ VPU</text>
-  <text x="169" y="486" font-size="10.5" fill="#475569" text-anchor="middle">Symmetric SRAM/DDR WAW guard</text>
-
-  <rect x="66" y="510" width="206" height="70" rx="8" fill="#fff7ed" stroke="#fb923c"/>
-  <text x="169" y="530" font-size="11.5" font-weight="700" fill="#9a3412" text-anchor="middle">Shared 1:2 Clocking (MMCME4)</text>
-  <text x="169" y="547" font-size="10.5" fill="#7c2d12" text-anchor="middle">Shell: 139.986 MHz (BUFGCE /2)</text>
-  <text x="169" y="563" font-size="10.5" fill="#7c2d12" text-anchor="middle">Fast:  279.972 MHz (BUFGCE /1)</text>
-
-  <!-- Top-Right Band: Seg-MMU + 6-Port DMA + 16-Bank Scratchpad -->
-  <g filter="url(#shadow)">
-    <rect x="312" y="258" width="816" height="122" rx="11" fill="url(#memGrad)" stroke="#10b981" stroke-width="1.5"/>
-  </g>
-  <text x="330" y="281" font-size="14" font-weight="800" fill="#065f46">Memory &amp; Data Movement Plane</text>
-  <text x="582" y="281" font-size="11" fill="#047857">rtl/memory/ + rtl/dma/ · 40-bit Addressable · Zero SmartConnect Overhead</text>
-
-  <rect x="330" y="294" width="240" height="72" rx="8" fill="#ffffff" stroke="#6ee7b7"/>
-  <text x="450" y="314" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">40-bit Segment MMU</text>
-  <text x="450" y="332" font-size="10.8" fill="#475569" text-anchor="middle">4 Contexts × 256 × 16 MiB (16 GiB)</text>
-  <text x="450" y="349" font-size="10.8" fill="#047857" text-anchor="middle">Hardware Valid / Read-Only Fault Trap</text>
-
-  <line x1="570" y1="330" x2="594" y2="330" stroke="#059669" stroke-width="2.2" marker-end="url(#arrGreen)" marker-start="url(#arrGreen)"/>
-
-  <rect x="598" y="294" width="246" height="72" rx="8" fill="#ffffff" stroke="#6ee7b7"/>
-  <text x="721" y="314" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">6-Port Strided &amp; 4D DMA</text>
-  <text x="721" y="332" font-size="10.8" fill="#475569" text-anchor="middle">4D Window + On-Chip Zero-Pad Halo</text>
-  <text x="721" y="349" font-size="10.8" fill="#475569" text-anchor="middle">Indexed MoE Gather · Multi-Inflight</text>
-
-  <line x1="844" y1="330" x2="868" y2="330" stroke="#059669" stroke-width="2.2" marker-end="url(#arrGreen)" marker-start="url(#arrGreen)"/>
-
-  <rect x="872" y="294" width="240" height="72" rx="8" fill="#ffffff" stroke="#6ee7b7"/>
-  <text x="992" y="314" font-size="12.5" font-weight="700" fill="#0f172a" text-anchor="middle">16-Bank Unified Scratchpad</text>
-  <text x="992" y="332" font-size="10.8" fill="#475569" text-anchor="middle">W0/W1 Weight · X0/X1 Activation</text>
-  <text x="992" y="349" font-size="10.8" fill="#047857" text-anchor="middle">Bank-Colored Concurrent PE + VPU + DMA</text>
-
-  <!-- Dispatch arrows to Memory & Compute -->
-  <line x1="286" y1="330" x2="310" y2="330" stroke="#d97706" stroke-width="2" marker-end="url(#arrAmber)"/>
-  <line x1="286" y1="470" x2="310" y2="470" stroke="#d97706" stroke-width="2" marker-end="url(#arrAmber)"/>
-
-  <!-- Scratchpad vertical feeds to PE & VPU -->
-  <line x1="518" y1="380" x2="518" y2="412" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arrBlue)" marker-start="url(#arrBlue)"/>
-  <rect x="436" y="384" width="164" height="22" rx="5" fill="#dbeafe" stroke="#60a5fa"/>
-  <text x="518" y="399" font-size="10.5" font-weight="700" fill="#1e40af" text-anchor="middle">Async LUTRAM CDC (1:2)</text>
-
-  <line x1="935" y1="380" x2="935" y2="412" stroke="#7c3aed" stroke-width="2.4" marker-end="url(#arrPurple)" marker-start="url(#arrPurple)"/>
-  <rect x="850" y="384" width="170" height="22" rx="5" fill="#ede9fe" stroke="#a78bfa"/>
-  <text x="935" y="399" font-size="10.5" font-weight="700" fill="#5b21b6" text-anchor="middle">Dual-Port SRAM Bridge</text>
-
-  <!-- Bottom-Center: Morphable PE Array (2x Fast Clock) -->
-  <g filter="url(#shadow)">
-    <rect x="312" y="416" width="414" height="178" rx="11" fill="url(#peGrad)" stroke="#2563eb" stroke-width="1.7"/>
-  </g>
-  <text x="330" y="440" font-size="14.5" font-weight="800" fill="#1e3a8a">Morphable 256-DSP PE Array</text>
-  <rect x="572" y="423" width="138" height="22" rx="11" fill="#1d4ed8"/>
-  <text x="641" y="438" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle">279.97 MHz (2× Fast)</text>
-  <text x="330" y="458" font-size="11" fill="#1e40af">rtl/pe/ · 4 × (4×16 DSP48E2) Tiles · 512 MAC/shell-cyc (143.3 GOPS)</text>
-
-  <rect x="330" y="470" width="120" height="58" rx="7" fill="#ffffff" stroke="#93c5fd"/>
-  <text x="390" y="489" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Mode 0: 16×16</text>
-  <text x="390" y="505" font-size="10" fill="#475569" text-anchor="middle">Conv / ViT / Prefill</text>
-  <text x="390" y="519" font-size="10" fill="#2563eb" text-anchor="middle">Square Reuse</text>
-
-  <rect x="459" y="470" width="120" height="58" rx="7" fill="#ffffff" stroke="#93c5fd"/>
-  <text x="519" y="489" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Mode 1: 4×64</text>
-  <text x="519" y="505" font-size="10" fill="#475569" text-anchor="middle">LLM Decode T=1..4</text>
-  <text x="519" y="519" font-size="10" fill="#2563eb" text-anchor="middle">M=1 W4 Fold</text>
-
-  <rect x="588" y="470" width="122" height="58" rx="7" fill="#ffffff" stroke="#93c5fd"/>
-  <text x="649" y="489" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">Mode 2: 4×16×4K</text>
-  <text x="649" y="505" font-size="10" fill="#475569" text-anchor="middle">Narrow-MN / Long-K</text>
-  <text x="649" y="519" font-size="10" fill="#2563eb" text-anchor="middle">Tree Reduction</text>
-
-  <rect x="330" y="538" width="380" height="42" rx="7" fill="#1e3a8a"/>
-  <text x="520" y="556" font-size="11.2" font-weight="700" fill="#eff6ff" text-anchor="middle">Boundary BFP Aligner + Zero-DSP W4-g32 Dequant + 1-DSP Dual-INT8</text>
-  <text x="520" y="571" font-size="10.2" fill="#bfdbfe" text-anchor="middle">Precision: BF16/BFP · INT8 (0-ULP) · W4-g32 (4.5 b/w) · FP32 Accumulation</text>
-
-  <!-- Bottom-Right: Programmable 8-Lane SIMD VPU -->
-  <g filter="url(#shadow)">
-    <rect x="744" y="416" width="384" height="178" rx="11" fill="url(#vpuGrad)" stroke="#7c3aed" stroke-width="1.7"/>
-  </g>
-  <text x="762" y="440" font-size="14.5" font-weight="800" fill="#4c1d95">Programmable 8-Lane SIMD VPU</text>
-  <rect x="1014" y="423" width="98" height="22" rx="11" fill="#6d28d9"/>
-  <text x="1063" y="438" font-size="10.8" font-weight="700" fill="#ffffff" text-anchor="middle">139.99 MHz</text>
-  <text x="762" y="458" font-size="11" fill="#5b21b6">rtl/vpu/ · 64-bit Micro-ISA · 256-Word IMEM · Zero Hardwired Chimneys</text>
-
-  <rect x="762" y="470" width="170" height="58" rx="7" fill="#ffffff" stroke="#c4b5fd"/>
-  <text x="847" y="489" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">8× FP32 FMA + SFU</text>
-  <text x="847" y="505" font-size="10" fill="#475569" text-anchor="middle">EXP · LOG2 · RECIP · RSQRT</text>
-  <text x="847" y="519" font-size="10" fill="#6d28d9" text-anchor="middle">GELU · SiLU · Sigmoid · Tanh</text>
-
-  <rect x="942" y="470" width="170" height="58" rx="7" fill="#ffffff" stroke="#c4b5fd"/>
-  <text x="1027" y="489" font-size="11.5" font-weight="700" fill="#0f172a" text-anchor="middle">VRF + Reduce8 + VStream</text>
-  <text x="1027" y="505" font-size="10" fill="#475569" text-anchor="middle">16×256b VRF · 3-Stage Chain</text>
-  <text x="1027" y="519" font-size="10" fill="#6d28d9" text-anchor="middle">1-Pass Online Softmax / Norm</text>
-
-  <rect x="758" y="538" width="358" height="42" rx="7" fill="#4c1d95"/>
-  <text x="937" y="556" font-size="11.0" font-weight="700" fill="#f5f3ff" text-anchor="middle">General Operator Coverage (Zero Model Specialization)</text>
-  <text x="937" y="571" font-size="9.3" fill="#ddd6fe" text-anchor="middle">RMSNorm · LayerNorm · GroupNorm · RoPE · AdaLN · GRN · SSM · MoE</text>
-
-  <!-- Footer Silicon Signoff Bar -->
-  <rect x="34" y="624" width="1112" height="40" rx="10" fill="#0f172a"/>
-  <text x="56" y="649" font-size="12.5" font-weight="700" fill="#34d399">ZCU102 Silicon-Verified Footprint:</text>
-  <text x="292" y="649" font-size="12.5" fill="#e2e8f0">207,885 LUT (75.9%)  ·  148,048 FF (27.0%)  ·  636.5 BRAM36 (69.8%)  ·  342 DSP48E2 (13.6%)  ·  4.25–5.05 W Board Power</text>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1520 1305" width="1520" height="1305" role="img" aria-labelledby="title desc">
+<title id="title">OpenNPU v1.0 · System architecture</title>
+<desc id="desc">ZCU102 system and microarchitecture. AXI-Lite connects the host to control and dispatch. The six-port DMA shares the scratchpad with the matrix and vector engines. The clock ratio is 1 to 2.</desc>
+<rect x="0" y="0" width="1520" height="1305" fill="#f8f5eb"/>
+<g transform="translate(42 38) scale(0.33)" fill="#b74c2b">
+<path d="M0 50 A50 50 0 0 1 17.86 11.7 L76 92.7 A50 50 0 0 1 53.5 99.88 L22 56V91.42 A50 50 0 0 1 0 50Z M100 50 A50 50 0 0 1 82.14 88.3 L24 7.3 A50 50 0 0 1 46.5 .12L78 44V8.58 A50 50 0 0 1 100 50Z"/></g>
+<text x="89" y="61" font-size="16" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#1b1a16">OPENNPU    /    v1.0</text>
+<text x="1478" y="61" font-size="18" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">VIPLAB, Fudan University &amp; StarSilicon</text>
+<path aria-label="System architecture" fill="#1b1a16" d="M65.42 95.91 61.36 94.9 64.61 92.46H65.56L67.02 105.09L65.26 105.26L60.86 96.69L61.95 98.09Q60.44 97.03 58.89 96.58Q57.33 96.13 55.48 96.13Q51.79 96.13 49.73 97.77Q47.67 99.41 47.67 102.32Q47.67 104.2 48.44 105.46Q49.21 106.72 50.57 107.58Q51.93 108.45 53.66 109.08Q55.4 109.71 57.33 110.36Q59.24 110.97 61.15 111.74Q63.07 112.51 64.65 113.67Q66.24 114.84 67.2 116.67Q68.17 118.5 68.17 121.25Q68.17 124.97 66.42 127.48Q64.67 129.98 61.56 131.27Q58.45 132.56 54.31 132.56Q51.51 132.56 49.32 132.2Q47.14 131.83 44.79 130.91L42.49 120.91H44.56L50.84 130.85L45.99 127.6Q48.23 128.78 50.02 129.33Q51.82 129.87 53.97 129.87Q57.14 129.87 59.38 129.09Q61.62 128.3 62.78 126.71Q63.94 125.11 63.94 122.62Q63.94 120.49 62.99 119.08Q62.04 117.66 60.43 116.77Q58.82 115.87 56.91 115.21Q55.01 114.56 53.1 113.91Q51.2 113.24 49.52 112.44Q47.84 111.64 46.54 110.51Q45.24 109.38 44.49 107.72Q43.75 106.07 43.75 103.72Q43.75 100.56 45.25 98.29Q46.75 96.02 49.55 94.8Q52.35 93.58 56.18 93.58Q58.76 93.58 60.97 94.14Q63.18 94.7 65.42 95.91ZM86.4 127.94 83.93 132.95 73.35 110.1 69.74 108.76V107.33H81.86V108.76L78.08 109.96ZM75.92 146.53Q74.33 146.53 73.32 145.69Q72.31 144.85 72.31 143.37Q72.31 142.61 72.61 142.05Q72.9 141.49 73.38 141.17Q73.85 140.85 74.38 140.85Q74.92 140.85 75.48 141.09Q76.04 141.32 76.64 141.56Q77.24 141.8 77.88 141.8Q78.58 141.8 79.19 141.48Q79.79 141.16 80.36 140.36Q80.94 139.56 81.5 138.16L84.44 130.8L85.61 127.63L92.25 109.82L88.5 108.76V107.33H98.04V108.76L95.02 109.8L83.99 137.99Q82.7 141.24 81.5 143.1Q80.29 144.96 78.95 145.75Q77.6 146.53 75.92 146.53ZM108.63 106.77Q110.28 106.77 111.69 107.08Q113.11 107.39 114.87 108.2L115.38 114.95H113.72L110.9 108.12L113.22 110.58Q112.02 109.8 110.91 109.4Q109.8 109.01 108.6 109.01Q106.25 109.01 104.95 109.94Q103.64 110.86 103.64 112.54Q103.64 114.02 104.47 114.89Q105.3 115.76 106.64 116.35Q107.98 116.94 109.55 117.52Q110.73 117.94 111.88 118.52Q113.02 119.09 113.98 119.93Q114.93 120.77 115.5 122Q116.08 123.24 116.08 125.06Q116.08 127.46 114.87 129.14Q113.67 130.82 111.54 131.68Q109.41 132.53 106.58 132.53Q104.85 132.53 103.34 132.28Q101.82 132.03 100.48 131.47L99.25 124.5H101.01L104.68 131.61L101.26 129.31Q102.33 129.79 103.11 130.03Q103.9 130.26 104.58 130.33Q105.27 130.4 105.97 130.4Q108.91 130.4 110.55 129.33Q112.18 128.25 112.18 126.12Q112.18 124.86 111.58 124.05Q110.98 123.24 109.96 122.69Q108.94 122.14 107.75 121.71Q106.56 121.28 105.44 120.83Q103.92 120.16 102.68 119.32Q101.43 118.48 100.69 117.1Q99.95 115.73 99.95 113.6Q99.95 111.45 101.07 109.92Q102.19 108.4 104.15 107.58Q106.11 106.77 108.63 106.77ZM125.96 124.94Q125.96 126.93 127.14 127.87Q128.31 128.81 130.55 128.81Q131.56 128.81 132.76 128.61Q133.97 128.42 135.34 128V129.51Q133.63 130.66 132.34 131.31Q131.06 131.97 130.02 132.22Q128.98 132.48 128 132.48Q126.1 132.48 124.67 131.79Q123.24 131.1 122.45 129.72Q121.65 128.33 121.65 126.32V111.22L118.23 109.21V108.48Q119.02 108.03 119.72 107.57Q120.42 107.11 121.07 106.62Q121.73 106.13 122.35 105.62Q122.96 105.12 123.59 104.55Q124.22 103.97 124.87 103.36H125.96V108.2ZM124.28 110.22 124.31 107.33H134.58L134.22 110.22ZM148.11 106.77Q151.13 106.77 153.25 108.09Q155.36 109.4 156.55 111.91Q157.74 114.42 157.99 118.03H140.1L140.13 115.82L155.05 115.26L153.2 116.35Q153.04 114.14 152.39 112.55Q151.75 110.97 150.6 110.12Q149.45 109.26 147.74 109.26Q145.67 109.26 144.13 110.34Q142.59 111.42 141.75 113.51Q140.91 115.59 140.91 118.67Q140.91 121.92 142.12 124.22Q143.32 126.51 145.56 127.73Q147.8 128.95 150.85 128.95Q152.06 128.95 153.18 128.65Q154.3 128.36 155.39 127.81Q156.48 127.27 157.49 126.51L158.05 127.63Q156.59 129.28 155.02 130.39Q153.46 131.5 151.78 132.03Q150.1 132.56 148.25 132.56Q144.8 132.56 142.16 130.96Q139.51 129.37 138.01 126.54Q136.52 123.71 136.52 120.02Q136.52 116.29 137.92 113.3Q139.32 110.3 141.92 108.54Q144.52 106.77 148.11 106.77ZM168.72 112.04V129.37L172.83 130.68V132H160.04V130.68L164.38 129.37V112.68Q163.93 112.23 162.95 111.71Q161.97 111.2 160.06 110.5V109.71L167.06 106.74H167.74ZM184.37 113.72V129.37L188.46 130.68V132H175.91V130.68L180.03 129.37V115.51Q180.03 113.97 179.38 112.93Q178.74 111.9 177.55 111.39Q176.36 110.89 174.71 110.89Q172.83 110.89 171.03 111.56Q169.22 112.23 168.38 113.24L167.46 112.18Q169.02 110.61 170.3 109.57Q171.57 108.54 172.76 107.92Q173.95 107.3 175.14 107.04Q176.33 106.77 177.7 106.77Q180.08 106.77 181.55 107.72Q183.02 108.68 183.7 110.24Q184.37 111.81 184.37 113.72ZM200.02 115.14V129.37L204.39 130.68V132H191.56V130.68L195.68 129.37V115.54Q195.68 113.94 195.02 112.93Q194.36 111.92 193.17 111.41Q191.98 110.89 190.36 110.89Q188.46 110.89 186.65 111.56Q184.84 112.23 184 113.27L183.08 112.18Q184.65 110.64 185.94 109.59Q187.22 108.54 188.4 107.92Q189.58 107.3 190.77 107.04Q191.96 106.77 193.33 106.77Q196.88 106.77 198.45 108.94Q200.02 111.11 200.02 115.14ZM232.75 116.24 232.89 118.5Q229.36 119.23 227.12 119.99Q224.88 120.74 223.67 121.54Q222.45 122.34 221.99 123.26Q221.52 124.19 221.52 125.31Q221.52 127.21 222.67 128.23Q223.82 129.26 225.61 129.26Q227.04 129.26 228.2 128.58Q229.36 127.91 230.06 126.81Q230.76 125.7 230.76 124.41V114.33Q230.76 112.12 229.67 110.87Q228.58 109.63 226 109.63Q225.02 109.63 223.86 109.87Q222.7 110.1 221.64 110.61L223.18 109.18Q223.06 110.05 222.9 110.85Q222.73 111.64 222.52 112.27Q222.31 112.9 221.97 113.3Q221.52 113.88 220.84 114.12Q220.15 114.36 219.4 114.36Q218.39 114.36 217.83 113.91Q217.27 113.46 217.27 112.79Q217.27 111.9 218.14 110.9Q219 109.91 220.49 109.01Q221.97 108.12 223.83 107.56Q225.7 107 227.71 107Q230.37 107 232 107.79Q233.62 108.59 234.36 110.1Q235.1 111.62 235.1 113.83V126.68Q235.1 127.6 235.37 128.19Q235.64 128.78 236.17 129.07Q236.7 129.37 237.48 129.37Q238.13 129.37 238.86 129.14Q239.58 128.92 240.31 128.56V130.04Q239.14 131.3 237.81 131.89Q236.48 132.48 235.33 132.48Q233.93 132.48 232.91 131.83Q231.88 131.19 231.35 129.96Q230.82 128.72 230.82 126.96L230.99 126.74Q230.62 128.47 229.6 129.77Q228.58 131.08 227.1 131.82Q225.61 132.56 223.85 132.56Q220.8 132.56 218.89 130.92Q216.99 129.28 216.99 126.2Q216.99 124.55 217.66 123.19Q218.33 121.84 220.04 120.66Q221.75 119.48 224.84 118.41Q227.94 117.33 232.75 116.24ZM257.14 106.94Q258.54 106.94 259.23 107.64Q259.91 108.34 259.91 109.49Q259.91 110.83 259.16 111.63Q258.4 112.43 257.11 112.43Q256.38 112.43 255.64 112.22Q254.9 112.01 254.12 111.81Q253.33 111.62 252.44 111.62Q251.79 111.62 251.04 111.78Q250.28 111.95 249.52 112.27Q248.77 112.6 248.18 113.04L247.51 112.06Q249.3 110.69 250.73 109.73Q252.16 108.76 253.33 108.14Q254.51 107.53 255.45 107.23Q256.38 106.94 257.14 106.94ZM248.82 112.04V129.37L253.3 130.68V132H240.14V130.68L244.48 129.37V112.68Q244.12 112.32 243.5 111.98Q242.89 111.64 242.05 111.27Q241.21 110.89 240.17 110.5V109.71L247.65 106.74H248.32ZM274.95 106.77Q277.44 106.77 278.9 107.33Q280.35 107.89 280.98 108.7Q281.61 109.52 281.61 110.3Q281.61 111.14 281.28 111.77Q280.94 112.4 280.31 112.76Q279.68 113.13 278.84 113.13Q278.14 113.13 277.5 112.76Q276.85 112.4 276.24 111.84Q275.62 111.28 275 110.73Q274.39 110.19 273.72 109.82Q273.04 109.46 272.26 109.46Q270.52 109.46 268.98 110.4Q267.44 111.34 266.49 113.25Q265.54 115.17 265.54 118.11Q265.54 121.47 266.66 123.91Q267.78 126.34 269.87 127.65Q271.95 128.95 274.84 128.95Q276.46 128.95 278.07 128.32Q279.68 127.69 281.25 126.51L281.81 127.63Q280.38 129.28 278.88 130.39Q277.38 131.5 275.77 132.03Q274.16 132.56 272.34 132.56Q269.07 132.56 266.53 130.99Q264 129.42 262.59 126.65Q261.17 123.88 261.17 120.3Q261.17 117.47 262.08 115Q262.99 112.54 264.74 110.71Q266.49 108.87 269.07 107.82Q271.64 106.77 274.95 106.77ZM299.48 130.68 303.82 129.37V115.93Q303.82 114.33 303.17 113.21Q302.53 112.09 301.24 111.49Q299.95 110.89 298.02 110.89Q295.84 110.89 293.9 111.64Q291.97 112.4 291.08 113.46L290.1 112.54Q291.78 110.86 293.16 109.75Q294.55 108.65 295.79 107.99Q297.04 107.33 298.33 107.05Q299.62 106.77 301.07 106.77Q304.68 106.77 306.42 108.97Q308.16 111.17 308.16 115.84V129.37L312.52 130.68V132H299.48ZM295.7 132H282.68V130.68L287.02 129.37V97.7Q286.65 97.31 285.98 96.87Q285.31 96.44 284.4 95.98Q283.49 95.52 282.4 95.1V94.26L290.99 91.96H291.66L291.33 96.66V129.37L295.7 130.68ZM319.3 98.79Q317.73 98.79 316.74 97.83Q315.74 96.86 315.74 95.38Q315.74 93.89 316.74 92.93Q317.73 91.96 319.3 91.96Q320.87 91.96 321.85 92.93Q322.83 93.89 322.83 95.38Q322.83 96.86 321.85 97.83Q320.87 98.79 319.3 98.79ZM321.99 106.77 321.79 111.62V129.37L326.13 130.68V132H313.14V130.68L317.45 129.37V112.32Q317.14 112.01 316.44 111.59Q315.74 111.17 314.89 110.75Q314.04 110.33 313.17 110.05V109.04L321.29 106.77ZM334.59 124.94Q334.59 126.93 335.76 127.87Q336.94 128.81 339.18 128.81Q340.19 128.81 341.39 128.61Q342.6 128.42 343.97 128V129.51Q342.26 130.66 340.97 131.31Q339.68 131.97 338.65 132.22Q337.61 132.48 336.63 132.48Q334.73 132.48 333.3 131.79Q331.87 131.1 331.07 129.72Q330.28 128.33 330.28 126.32V111.22L326.86 109.21V108.48Q327.64 108.03 328.34 107.57Q329.04 107.11 329.7 106.62Q330.36 106.13 330.98 105.62Q331.59 105.12 332.22 104.55Q332.85 103.97 333.5 103.36H334.59V108.2ZM332.91 110.22 332.94 107.33H343.21L342.85 110.22ZM356.74 106.77Q359.76 106.77 361.87 108.09Q363.99 109.4 365.18 111.91Q366.37 114.42 366.62 118.03H348.73L348.76 115.82L363.68 115.26L361.83 116.35Q361.66 114.14 361.02 112.55Q360.38 110.97 359.23 110.12Q358.08 109.26 356.37 109.26Q354.3 109.26 352.76 110.34Q351.22 111.42 350.38 113.51Q349.54 115.59 349.54 118.67Q349.54 121.92 350.74 124.22Q351.95 126.51 354.19 127.73Q356.43 128.95 359.48 128.95Q360.68 128.95 361.8 128.65Q362.92 128.36 364.02 127.81Q365.11 127.27 366.12 126.51L366.68 127.63Q365.22 129.28 363.65 130.39Q362.08 131.5 360.4 132.03Q358.72 132.56 356.88 132.56Q353.43 132.56 350.79 130.96Q348.14 129.37 346.64 126.54Q345.14 123.71 345.14 120.02Q345.14 116.29 346.54 113.3Q347.94 110.3 350.55 108.54Q353.15 106.77 356.74 106.77ZM383.08 106.77Q385.58 106.77 387.03 107.33Q388.49 107.89 389.12 108.7Q389.75 109.52 389.75 110.3Q389.75 111.14 389.41 111.77Q389.08 112.4 388.45 112.76Q387.82 113.13 386.98 113.13Q386.28 113.13 385.63 112.76Q384.99 112.4 384.37 111.84Q383.76 111.28 383.14 110.73Q382.52 110.19 381.85 109.82Q381.18 109.46 380.4 109.46Q378.66 109.46 377.12 110.4Q375.58 111.34 374.63 113.25Q373.68 115.17 373.68 118.11Q373.68 121.47 374.8 123.91Q375.92 126.34 378 127.65Q380.09 128.95 382.97 128.95Q384.6 128.95 386.21 128.32Q387.82 127.69 389.38 126.51L389.94 127.63Q388.52 129.28 387.02 130.39Q385.52 131.5 383.91 132.03Q382.3 132.56 380.48 132.56Q377.2 132.56 374.67 130.99Q372.14 129.42 370.72 126.65Q369.31 123.88 369.31 120.3Q369.31 117.47 370.22 115Q371.13 112.54 372.88 110.71Q374.63 108.87 377.2 107.82Q379.78 106.77 383.08 106.77ZM398.99 124.94Q398.99 126.93 400.16 127.87Q401.34 128.81 403.58 128.81Q404.59 128.81 405.79 128.61Q407 128.42 408.37 128V129.51Q406.66 130.66 405.37 131.31Q404.08 131.97 403.05 132.22Q402.01 132.48 401.03 132.48Q399.13 132.48 397.7 131.79Q396.27 131.1 395.47 129.72Q394.68 128.33 394.68 126.32V111.22L391.26 109.21V108.48Q392.04 108.03 392.74 107.57Q393.44 107.11 394.1 106.62Q394.76 106.13 395.38 105.62Q395.99 105.12 396.62 104.55Q397.25 103.97 397.9 103.36H398.99V108.2ZM397.31 110.22 397.34 107.33H407.61L407.25 110.22ZM416.6 123.77Q416.6 125.48 417.09 126.5Q417.58 127.52 418.76 127.97Q419.93 128.42 421.95 128.42Q423.85 128.42 425.66 127.74Q427.46 127.07 428.33 126.06L429.28 127.16Q427.69 128.72 426.41 129.77Q425.14 130.82 424.02 131.44Q422.9 132.06 421.74 132.31Q420.58 132.56 419.2 132.56Q415.65 132.56 413.97 130.4Q412.29 128.25 412.29 123.96V110.38L408.12 108.68V107.3L416.91 106.94L416.6 110.27ZM428.67 132.48 427.97 127.38V110.38L423.85 108.68V107.3L432.64 106.94L432.34 110.27V127.6Q432.59 127.86 433.05 128.14Q433.51 128.42 434.06 128.7Q434.6 128.98 435.15 129.17Q435.7 129.37 436.14 129.45V130.35L429.31 132.48ZM454.26 106.94Q455.66 106.94 456.35 107.64Q457.03 108.34 457.03 109.49Q457.03 110.83 456.28 111.63Q455.52 112.43 454.23 112.43Q453.5 112.43 452.76 112.22Q452.02 112.01 451.24 111.81Q450.45 111.62 449.56 111.62Q448.91 111.62 448.16 111.78Q447.4 111.95 446.64 112.27Q445.89 112.6 445.3 113.04L444.63 112.06Q446.42 110.69 447.85 109.73Q449.28 108.76 450.45 108.14Q451.63 107.53 452.57 107.23Q453.5 106.94 454.26 106.94ZM445.94 112.04V129.37L450.42 130.68V132H437.26V130.68L441.6 129.37V112.68Q441.24 112.32 440.62 111.98Q440.01 111.64 439.17 111.27Q438.33 110.89 437.29 110.5V109.71L444.77 106.74H445.44ZM469.88 106.77Q472.91 106.77 475.02 108.09Q477.14 109.4 478.33 111.91Q479.52 114.42 479.77 118.03H461.88L461.9 115.82L476.83 115.26L474.98 116.35Q474.81 114.14 474.17 112.55Q473.52 110.97 472.38 110.12Q471.23 109.26 469.52 109.26Q467.45 109.26 465.91 110.34Q464.37 111.42 463.53 113.51Q462.69 115.59 462.69 118.67Q462.69 121.92 463.89 124.22Q465.1 126.51 467.34 127.73Q469.58 128.95 472.63 128.95Q473.83 128.95 474.95 128.65Q476.07 128.36 477.16 127.81Q478.26 127.27 479.26 126.51L479.82 127.63Q478.37 129.28 476.8 130.39Q475.23 131.5 473.55 132.03Q471.87 132.56 470.02 132.56Q466.58 132.56 463.93 130.96Q461.29 129.37 459.79 126.54Q458.29 123.71 458.29 120.02Q458.29 116.29 459.69 113.3Q461.09 110.3 463.7 108.54Q466.3 106.77 469.88 106.77Z"/>
+<text x="1478" y="127" font-size="19" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">ZCU102  /  XCZU9EG     ·     Single frozen bitstream     ·     Zero model specialization</text>
+<rect x="42" y="166" width="1436" height="156" fill="#eeeadd"/>
+<path d="M42 166L1478 166" stroke="#1b1a16" stroke-width="2.5"/>
+<text x="64" y="200" font-size="16" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#1b1a16">01    PROCESSING SYSTEM</text>
+<text x="1456" y="200" font-size="18" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">Zynq UltraScale+    /    Quad-core Arm Cortex-A53    /    Linux 5.15</text>
+<path d="M64 216L1456 216" stroke="#cfc7b6" stroke-width="1"/>
+<path d="M395 232L395 303" stroke="#cfc7b6" stroke-width="1"/>
+<path d="M744 232L744 303" stroke="#cfc7b6" stroke-width="1"/>
+<path d="M1093 232L1093 303" stroke="#cfc7b6" stroke-width="1"/>
+<text x="64" y="251" font-size="19" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">opennpu CLI &amp; runtime</text>
+<text x="64" y="280" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">C11 single-process server</text>
+<text x="64" y="303" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Resident execution</text>
+<text x="418" y="251" font-size="19" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">libopennpu_hal &amp; ggml</text>
+<text x="418" y="280" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Shared CSR state machine</text>
+<text x="418" y="303" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">18-rail INA226 monitoring</text>
+<text x="767" y="251" font-size="19" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">opennpu_mem.ko</text>
+<text x="767" y="280" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">40-bit allocator · High / Buddy / CMA</text>
+<text x="767" y="303" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">GPL-2.0-only</text>
+<text x="1116" y="251" font-size="19" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">PS DDR4-2400 · 4 GiB</text>
+<text x="1116" y="280" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">64-bit · 19.2 GB/s peak</text>
+<text x="1116" y="303" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Low &lt; 2 GiB · High 0x8_0000_0000</text>
+<path d="M75 324L75 403" stroke="#b74c2b" stroke-width="2"/>
+<path fill="#b74c2b" d="M75 404l5 -11l-10 0Z"/>
+<circle cx="75" cy="323" r="3.4" fill="#b74c2b"/>
+<text x="98" y="357" font-size="18" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#b74c2b">HPM0 · 32-bit AXI-Lite</text>
+<text x="98" y="381" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">0xA000_0000</text>
+<path d="M944 324L944 403" stroke="#2b4166" stroke-width="2"/>
+<path fill="#2b4166" d="M944 404l5 -11l-10 0Z"/>
+<path fill="#2b4166" d="M944 323l-5 11l10 0Z"/>
+<text x="920" y="370" font-size="19" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">6 × 128-bit direct AXI4 masters</text>
+<text x="968" y="370" font-size="18" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">HP0–3  +  HPC0–1    /    96 B per shell cycle</text>
+<rect x="42" y="405" width="353" height="674" fill="#f4eadc"/>
+<path d="M42 405L395 405" stroke="#b74c2b" stroke-width="2.5"/>
+<text x="64" y="440" font-size="16" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#b74c2b">02    CONTROL &amp; DISPATCH</text>
+<text x="64" y="472" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">rtl/control/   ·   139.986 MHz</text>
+<path d="M68 519L68 851" stroke="#b74c2b" stroke-width="1.6"/>
+<circle cx="68" cy="519" r="6" fill="#b74c2b"/>
+<text x="90" y="526" font-size="19" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">AXI-Lite CSR &amp; task table</text>
+<text x="90" y="555" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">START / ACK handshake</text>
+<text x="90" y="578" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">0x098 FIRST_ERR</text>
+<circle cx="68" cy="665" r="6" fill="#b74c2b"/>
+<text x="90" y="672" font-size="19" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Fetch &amp; check</text>
+<text x="90" y="701" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">64 B instruction descriptors</text>
+<text x="90" y="724" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">2D micro-loop</text>
+<text x="90" y="747" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Hardware legality checks</text>
+<circle cx="68" cy="851" r="6" fill="#b74c2b"/>
+<text x="90" y="858" font-size="19" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Three-engine scheduler</text>
+<text x="90" y="887" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Concurrent DMA ‖ PE ‖ VPU</text>
+<text x="90" y="910" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Symmetric SRAM / DDR</text>
+<text x="90" y="933" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">write-after-write guard</text>
+<path d="M64 973L373 973" stroke="#cfc7b6" stroke-width="1"/>
+<text x="64" y="1007" font-size="18" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#b74c2b">Shared MMCME4 · 1∶2 clocks</text>
+<text x="64" y="1036" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Shell    139.986 MHz  ·  BUFGCE /2</text>
+<text x="64" y="1059" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Matrix  279.972 MHz  ·  BUFGCE /1</text>
+<path d="M396 519L443 519" stroke="#b74c2b" stroke-width="2"/>
+<path fill="#b74c2b" d="M444 519l-11 5l0 -10Z"/>
+<circle cx="395" cy="519" r="3.4" fill="#b74c2b"/>
+<path d="M396 851L443 851" stroke="#b74c2b" stroke-width="2"/>
+<path fill="#b74c2b" d="M444 851l-11 5l0 -10Z"/>
+<circle cx="395" cy="851" r="3.4" fill="#b74c2b"/>
+<rect x="445" y="405" width="1033" height="223" fill="#e6e9e6"/>
+<path d="M445 405L1478 405" stroke="#2b4166" stroke-width="2.5"/>
+<text x="467" y="440" font-size="16" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#2b4166">03    MEMORY &amp; DATA MOVEMENT</text>
+<text x="1456" y="440" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">rtl/memory/  +  rtl/dma/    ·    40-bit addressing    ·    No data SmartConnect</text>
+<path d="M467 468L1456 468" stroke="#bac4c7" stroke-width="1"/>
+<text x="467" y="510" font-size="21" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#2b4166">Segment MMU</text>
+<text x="467" y="539" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">4 contexts × 256 × 16 MiB</text>
+<text x="467" y="562" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">16 GiB address space</text>
+<text x="467" y="585" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Valid &amp; read-only fault traps</text>
+<text x="803" y="510" font-size="21" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#2b4166">Six-port strided DMA</text>
+<text x="803" y="539" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">4D window · zero-pad halo</text>
+<text x="803" y="562" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Indexed MoE gather</text>
+<text x="803" y="585" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Multiple requests in flight</text>
+<text x="1133" y="510" font-size="21" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#2b4166">16-bank scratchpad</text>
+<text x="1133" y="539" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">W0/W1 weights · X0/X1 activations</text>
+<text x="1133" y="562" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Bank coloring for concurrent</text>
+<text x="1133" y="585" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">PE, VPU and DMA access</text>
+<path d="M738 546L773 546" stroke="#2b4166" stroke-width="2"/>
+<path fill="#2b4166" d="M774 546l-11 5l0 -10Z"/>
+<path fill="#2b4166" d="M737 546l11 -5l0 10Z"/>
+<path d="M1068 546L1103 546" stroke="#2b4166" stroke-width="2"/>
+<path fill="#2b4166" d="M1104 546l-11 5l0 -10Z"/>
+<path fill="#2b4166" d="M1067 546l11 -5l0 10Z"/>
+<path d="M485 630L485 703" stroke="#2b4166" stroke-width="2"/>
+<path fill="#2b4166" d="M485 704l5 -11l-10 0Z"/>
+<path fill="#2b4166" d="M485 629l-5 11l10 0Z"/>
+<text x="507" y="672" font-size="18" font-weight="600" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#2b4166">Async LUTRAM CDC    /    1∶2</text>
+<path d="M1040 630L1040 703" stroke="#2b4166" stroke-width="2"/>
+<path fill="#2b4166" d="M1040 704l5 -11l-10 0Z"/>
+<path fill="#2b4166" d="M1040 629l-5 11l10 0Z"/>
+<text x="1062" y="672" font-size="18" font-weight="600" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#2b4166">Dual-port SRAM bridge</text>
+<rect x="445" y="705" width="532" height="374" fill="#f4e6d9"/>
+<path d="M445 705L977 705" stroke="#b74c2b" stroke-width="2.5"/>
+<text x="467" y="740" font-size="16" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#b74c2b">04    MATRIX ENGINE</text>
+<text x="955" y="740" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">rtl/pe/   ·   279.972 MHz</text>
+<text x="467" y="781" font-size="23" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Zero-cycle morphable 256-DSP PE array</text>
+<text x="467" y="813" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">4 × (4 × 16 DSP48E2) tiles    ·    143.3 GOPS peak</text>
+<text x="467" y="837" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">256 MAC/matrix cycle    ·    512 MAC/shell cycle</text>
+<rect x="466" y="862" width="24" height="13" fill="#f6e9dc"/>
+<rect x="467" y="863" width="22" height="11" fill="#b74c2b"/>
+<path d="M472.5 863L472.5 874" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M478.0 863L478.0 874" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M483.5 863L483.5 874" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="490" y="862" width="24" height="13" fill="#f6e9dc"/>
+<rect x="491" y="863" width="22" height="11" fill="#b74c2b"/>
+<path d="M496.5 863L496.5 874" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M502.0 863L502.0 874" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M507.5 863L507.5 874" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="466" y="875" width="24" height="13" fill="#f6e9dc"/>
+<rect x="467" y="876" width="22" height="11" fill="#b74c2b"/>
+<path d="M472.5 876L472.5 887" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M478.0 876L478.0 887" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M483.5 876L483.5 887" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="490" y="875" width="24" height="13" fill="#f6e9dc"/>
+<rect x="491" y="876" width="22" height="11" fill="#b74c2b"/>
+<path d="M496.5 876L496.5 887" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M502.0 876L502.0 887" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M507.5 876L507.5 887" stroke="#f7e8df" stroke-width="0.8"/>
+<text x="555" y="882" font-size="15" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#b74c2b">00</text>
+<text x="467" y="921" font-size="20" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">16 × 16</text>
+<text x="467" y="947" font-size="16" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Conv / ViT / prefill</text>
+<text x="467" y="969" font-size="16" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Square reuse</text>
+<rect x="634" y="869" width="19" height="13" fill="#f6e9dc"/>
+<rect x="635" y="870" width="17" height="11" fill="#b74c2b"/>
+<path d="M639.25 870L639.25 881" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M643.5 870L643.5 881" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M647.75 870L647.75 881" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="653" y="869" width="19" height="13" fill="#f6e9dc"/>
+<rect x="654" y="870" width="17" height="11" fill="#b74c2b"/>
+<path d="M658.25 870L658.25 881" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M662.5 870L662.5 881" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M666.75 870L666.75 881" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="672" y="869" width="19" height="13" fill="#f6e9dc"/>
+<rect x="673" y="870" width="17" height="11" fill="#b74c2b"/>
+<path d="M677.25 870L677.25 881" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M681.5 870L681.5 881" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M685.75 870L685.75 881" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="691" y="869" width="19" height="13" fill="#f6e9dc"/>
+<rect x="692" y="870" width="17" height="11" fill="#b74c2b"/>
+<path d="M696.25 870L696.25 881" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M700.5 870L700.5 881" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M704.75 870L704.75 881" stroke="#f7e8df" stroke-width="0.8"/>
+<text x="723" y="882" font-size="15" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#b74c2b">01</text>
+<text x="635" y="921" font-size="20" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">4 × 64</text>
+<text x="635" y="947" font-size="16" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Decode T = 1–4</text>
+<text x="635" y="969" font-size="16" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">M = 1 W4 Fold</text>
+<rect x="801" y="876" width="49" height="17" fill="#f6e9dc"/>
+<rect x="802" y="877" width="47" height="15" fill="#b74c2b"/>
+<path d="M813.75 877L813.75 892" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M825.5 877L825.5 892" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M837.25 877L837.25 892" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="806" y="871" width="49" height="17" fill="#f6e9dc"/>
+<rect x="807" y="872" width="47" height="15" fill="#b74c2b"/>
+<path d="M818.75 872L818.75 887" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M830.5 872L830.5 887" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M842.25 872L842.25 887" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="811" y="866" width="49" height="17" fill="#f6e9dc"/>
+<rect x="812" y="867" width="47" height="15" fill="#b74c2b"/>
+<path d="M823.75 867L823.75 882" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M835.5 867L835.5 882" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M847.25 867L847.25 882" stroke="#f7e8df" stroke-width="0.8"/>
+<rect x="816" y="861" width="49" height="17" fill="#f6e9dc"/>
+<rect x="817" y="862" width="47" height="15" fill="#b74c2b"/>
+<path d="M828.75 862L828.75 877" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M840.5 862L840.5 877" stroke="#f7e8df" stroke-width="0.8"/>
+<path d="M852.25 862L852.25 877" stroke="#f7e8df" stroke-width="0.8"/>
+<text x="890" y="882" font-size="15" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#b74c2b">02</text>
+<text x="802" y="921" font-size="20" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">4 × 16 × 4K</text>
+<text x="802" y="947" font-size="16" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Narrow MN, long K</text>
+<text x="802" y="969" font-size="16" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Tree reduction</text>
+<path d="M467 989L955 989" stroke="#cfc7b6" stroke-width="1"/>
+<text x="467" y="1016" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Boundary BFP aligner · Zero-DSP W4-g32 dequantization</text>
+<text x="467" y="1040" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">One-DSP dual INT8 (0 ULP) · BF16 / BFP</text>
+<text x="467" y="1064" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">W4-g32 at 4.5 bits/weight · FP32 accumulation</text>
+<rect x="1001" y="705" width="477" height="374" fill="#e8ebde"/>
+<path d="M1001 705L1478 705" stroke="#315d53" stroke-width="2.5"/>
+<text x="1023" y="740" font-size="16" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#315d53">05    VECTOR ENGINE</text>
+<text x="1456" y="740" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">rtl/vpu/   ·   139.986 MHz</text>
+<text x="1023" y="781" font-size="25" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Programmable 8-lane SIMD VPU</text>
+<text x="1023" y="813" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">64-bit micro-ISA   ·   256-word IMEM</text>
+<text x="1023" y="837" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">No hardwired operator-specific pipelines</text>
+<rect x="1023" y="863" width="46" height="24" fill="#315d53"/>
+<text x="1046" y="880" font-size="14" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">00</text>
+<rect x="1078" y="863" width="46" height="24" fill="#315d53"/>
+<text x="1101" y="880" font-size="14" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">01</text>
+<rect x="1133" y="863" width="46" height="24" fill="#315d53"/>
+<text x="1156" y="880" font-size="14" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">02</text>
+<rect x="1188" y="863" width="46" height="24" fill="#315d53"/>
+<text x="1211" y="880" font-size="14" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">03</text>
+<rect x="1243" y="863" width="46" height="24" fill="#315d53"/>
+<text x="1266" y="880" font-size="14" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">04</text>
+<rect x="1298" y="863" width="46" height="24" fill="#315d53"/>
+<text x="1321" y="880" font-size="14" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">05</text>
+<rect x="1353" y="863" width="46" height="24" fill="#315d53"/>
+<text x="1376" y="880" font-size="14" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">06</text>
+<rect x="1408" y="863" width="46" height="24" fill="#315d53"/>
+<text x="1431" y="880" font-size="14" font-weight="500" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" letter-spacing="0" fill="#f8f5eb">07</text>
+<text x="1023" y="921" font-size="17" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">8× FP32 FMA + SFU</text>
+<text x="1023" y="950" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">EXP · LOG2 · RECIP</text>
+<text x="1023" y="973" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">RSQRT · GELU · SiLU</text>
+<text x="1023" y="996" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Sigmoid · Tanh</text>
+<text x="1226" y="921" font-size="17" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">VRF + Reduce8 + VStream</text>
+<text x="1226" y="950" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">16 × 256-bit VRF</text>
+<text x="1226" y="973" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">Three-stage chain</text>
+<text x="1226" y="996" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">One-pass softmax / norm</text>
+<path d="M1023 1010L1456 1010" stroke="#cfc7b6" stroke-width="1"/>
+<text x="1023" y="1034" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">RMSNorm · LayerNorm · GroupNorm · RoPE</text>
+<text x="1023" y="1059" font-size="16.8" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">AdaLN · GRN · SSM · MoE</text>
+<text x="42" y="1126" font-size="15" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#1b1a16">PROGRAMMABLE LOGIC    /    OPENNPU v1.0</text>
+<text x="1478" y="1126" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">100% open-source SystemVerilog   ·   rtl/</text>
+<path d="M42 1149L1478 1149" stroke="#1b1a16" stroke-width="1.5"/>
+<text x="42" y="1190" font-size="14" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#534f47">LUT</text>
+<path aria-label="207,885" fill="#1b1a16" d="M58.64 1237.44 61.54 1232.44H62.58L61.28 1240.56H60.6L58.52 1240H44.38V1239.12L52.2 1230.1Q54.14 1227.88 55.23 1226.19Q56.32 1224.5 56.78 1223.16Q57.24 1221.82 57.24 1220.62Q57.24 1218.18 55.87 1216.75Q54.5 1215.32 52.12 1215.32Q50.54 1215.32 49.21 1215.86Q47.88 1216.4 46.88 1217.68Q45.88 1218.96 45.3 1221.22L43.92 1220.98Q44.8 1216.82 47.23 1214.69Q49.66 1212.56 53.24 1212.56Q55.44 1212.56 57.12 1213.45Q58.8 1214.34 59.74 1215.96Q60.68 1217.58 60.68 1219.78Q60.68 1221 60.4 1222.15Q60.12 1223.3 59.4 1224.58Q58.68 1225.86 57.37 1227.44Q56.06 1229.02 54.04 1231.12L46.54 1238.72L47.12 1236.94H59.74ZM74.86 1238.5Q76.86 1238.5 78.26 1237.16Q79.66 1235.82 80.4 1233.27Q81.14 1230.72 81.14 1227.08Q81.14 1224.06 80.71 1221.71Q80.28 1219.36 79.45 1217.74Q78.62 1216.12 77.44 1215.28Q76.26 1214.44 74.74 1214.44Q72.74 1214.44 71.33 1215.78Q69.92 1217.12 69.18 1219.67Q68.44 1222.22 68.44 1225.86Q68.44 1228.88 68.87 1231.24Q69.3 1233.6 70.12 1235.21Q70.94 1236.82 72.14 1237.66Q73.34 1238.5 74.86 1238.5ZM74.82 1212.56Q77.82 1212.56 80.02 1214.27Q82.22 1215.98 83.43 1219.08Q84.64 1222.18 84.64 1226.36Q84.64 1230.58 83.44 1233.74Q82.24 1236.9 80.02 1238.65Q77.8 1240.4 74.76 1240.4Q71.82 1240.4 69.61 1238.68Q67.4 1236.96 66.17 1233.86Q64.94 1230.76 64.94 1226.6Q64.94 1222.38 66.16 1219.21Q67.38 1216.04 69.6 1214.3Q71.82 1212.56 74.82 1212.56ZM89.54 1216.02 90.62 1215.36 88.62 1220.3H87.6L87.8 1212.4H88.38L90.6 1212.96H105.86V1213.34L96.02 1240H92.26L103.46 1215.38L103.82 1216.02ZM107.52 1245.94Q109.4 1244.44 110.24 1243.17Q111.08 1241.9 111.08 1240.84Q111.08 1240.24 110.68 1239.85Q110.28 1239.46 109.77 1239.17Q109.26 1238.88 108.86 1238.6Q108.46 1238.32 108.46 1237.9Q108.46 1236.76 109.14 1236.03Q109.82 1235.3 111.04 1235.3Q112.24 1235.3 113.01 1236.13Q113.78 1236.96 113.78 1238.54Q113.78 1239.58 113.5 1240.58Q113.22 1241.58 112.61 1242.61Q112 1243.64 111 1244.72Q110 1245.8 108.52 1247.04ZM126.44 1212.56Q128.8 1212.56 130.51 1213.37Q132.22 1214.18 133.13 1215.61Q134.04 1217.04 134.04 1218.9Q134.04 1221.3 132.22 1223.08Q130.4 1224.86 127.12 1225.7L126.1 1225.02Q128.58 1224.14 129.84 1222.75Q131.1 1221.36 131.1 1219.18Q131.1 1217.76 130.54 1216.67Q129.98 1215.58 128.89 1214.95Q127.8 1214.32 126.22 1214.32Q123.82 1214.32 122.42 1215.6Q121.02 1216.88 121.02 1218.78Q121.02 1220.38 121.79 1221.41Q122.56 1222.44 123.81 1223.11Q125.06 1223.78 126.57 1224.33Q128.08 1224.88 129.59 1225.49Q131.1 1226.1 132.35 1227.01Q133.6 1227.92 134.37 1229.33Q135.14 1230.74 135.14 1232.9Q135.14 1235.24 133.88 1236.92Q132.62 1238.6 130.57 1239.5Q128.52 1240.4 126.12 1240.4Q123.48 1240.4 121.39 1239.59Q119.3 1238.78 118.11 1237.23Q116.92 1235.68 116.92 1233.48Q116.92 1231.86 117.56 1230.6Q118.2 1229.34 119.31 1228.4Q120.42 1227.46 121.85 1226.78Q123.28 1226.1 124.86 1225.64L125.48 1226.48Q123.62 1227.18 122.45 1228.1Q121.28 1229.02 120.73 1230.29Q120.18 1231.56 120.18 1233.34Q120.18 1234.96 120.9 1236.15Q121.62 1237.34 122.95 1237.99Q124.28 1238.64 126.12 1238.64Q128.06 1238.64 129.39 1237.97Q130.72 1237.3 131.42 1236.15Q132.12 1235 132.12 1233.52Q132.12 1231.88 131.36 1230.81Q130.6 1229.74 129.35 1229.04Q128.1 1228.34 126.61 1227.78Q125.12 1227.22 123.62 1226.6Q122.12 1225.98 120.87 1225.12Q119.62 1224.26 118.86 1222.92Q118.1 1221.58 118.1 1219.56Q118.1 1217.54 119.13 1215.96Q120.16 1214.38 122.04 1213.47Q123.92 1212.56 126.44 1212.56ZM147.9 1212.56Q150.26 1212.56 151.97 1213.37Q153.68 1214.18 154.59 1215.61Q155.5 1217.04 155.5 1218.9Q155.5 1221.3 153.68 1223.08Q151.86 1224.86 148.58 1225.7L147.56 1225.02Q150.04 1224.14 151.3 1222.75Q152.56 1221.36 152.56 1219.18Q152.56 1217.76 152 1216.67Q151.44 1215.58 150.35 1214.95Q149.26 1214.32 147.68 1214.32Q145.28 1214.32 143.88 1215.6Q142.48 1216.88 142.48 1218.78Q142.48 1220.38 143.25 1221.41Q144.02 1222.44 145.27 1223.11Q146.52 1223.78 148.03 1224.33Q149.54 1224.88 151.05 1225.49Q152.56 1226.1 153.81 1227.01Q155.06 1227.92 155.83 1229.33Q156.6 1230.74 156.6 1232.9Q156.6 1235.24 155.34 1236.92Q154.08 1238.6 152.03 1239.5Q149.98 1240.4 147.58 1240.4Q144.94 1240.4 142.85 1239.59Q140.76 1238.78 139.57 1237.23Q138.38 1235.68 138.38 1233.48Q138.38 1231.86 139.02 1230.6Q139.66 1229.34 140.77 1228.4Q141.88 1227.46 143.31 1226.78Q144.74 1226.1 146.32 1225.64L146.94 1226.48Q145.08 1227.18 143.91 1228.1Q142.74 1229.02 142.19 1230.29Q141.64 1231.56 141.64 1233.34Q141.64 1234.96 142.36 1236.15Q143.08 1237.34 144.41 1237.99Q145.74 1238.64 147.58 1238.64Q149.52 1238.64 150.85 1237.97Q152.18 1237.3 152.88 1236.15Q153.58 1235 153.58 1233.52Q153.58 1231.88 152.82 1230.81Q152.06 1229.74 150.81 1229.04Q149.56 1228.34 148.07 1227.78Q146.58 1227.22 145.08 1226.6Q143.58 1225.98 142.33 1225.12Q141.08 1224.26 140.32 1222.92Q139.56 1221.58 139.56 1219.56Q139.56 1217.54 140.59 1215.96Q141.62 1214.38 143.5 1213.47Q145.38 1212.56 147.9 1212.56ZM164.84 1240.4Q163.02 1240.4 161.92 1240.03Q160.82 1239.66 160.32 1239.07Q159.82 1238.48 159.82 1237.82Q159.82 1236.94 160.38 1236.44Q160.94 1235.94 161.58 1235.94Q162 1235.94 162.46 1236.19Q162.92 1236.44 163.41 1236.81Q163.9 1237.18 164.47 1237.56Q165.04 1237.94 165.7 1238.19Q166.36 1238.44 167.12 1238.44Q168.94 1238.44 170.48 1237.66Q172.02 1236.88 172.95 1235.36Q173.88 1233.84 173.88 1231.64Q173.88 1230.3 173.39 1229.1Q172.9 1227.9 171.63 1226.96Q170.36 1226.02 168.02 1225.44Q165.68 1224.86 161.98 1224.72L165.24 1212.96H172.76L177.98 1212.18L176.78 1216.02H165.22L166.44 1215.28L163.96 1223.58L163.64 1221.5Q166.7 1221.68 168.92 1222.24Q171.14 1222.8 172.64 1223.64Q174.14 1224.48 175.01 1225.58Q175.88 1226.68 176.26 1227.96Q176.64 1229.24 176.64 1230.7Q176.64 1232.82 175.77 1234.6Q174.9 1236.38 173.31 1237.68Q171.72 1238.98 169.56 1239.69Q167.4 1240.4 164.84 1240.4Z"/>
+<text x="287" y="1238" font-size="19" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">75.85%</text>
+<rect x="42" y="1259" width="245" height="5" fill="#cfc7b6"/>
+<rect x="42" y="1259" width="185.8325" height="5" fill="#2b4166"/>
+<text x="338" y="1190" font-size="14" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#534f47">FF</text>
+<path aria-label="148,048" fill="#1b1a16" d="M349.26 1237.88V1214.8L350.22 1216.3L341.76 1218.74L341.38 1217.6L351.54 1212.56H352.48V1237.88L358.04 1238.96V1240H343.38V1238.96ZM375.1 1212.62V1238.02L378.54 1239.06V1240H368.18V1239.06L371.88 1238.02V1215.62L373.6 1214.9L362.52 1229.76L362.02 1228.96H377.8L381.62 1228.4L380.52 1231.78H359.82V1230.7L372.72 1212.62ZM392.64 1212.56Q395 1212.56 396.71 1213.37Q398.42 1214.18 399.33 1215.61Q400.24 1217.04 400.24 1218.9Q400.24 1221.3 398.42 1223.08Q396.6 1224.86 393.32 1225.7L392.3 1225.02Q394.78 1224.14 396.04 1222.75Q397.3 1221.36 397.3 1219.18Q397.3 1217.76 396.74 1216.67Q396.18 1215.58 395.09 1214.95Q394 1214.32 392.42 1214.32Q390.02 1214.32 388.62 1215.6Q387.22 1216.88 387.22 1218.78Q387.22 1220.38 387.99 1221.41Q388.76 1222.44 390.01 1223.11Q391.26 1223.78 392.77 1224.33Q394.28 1224.88 395.79 1225.49Q397.3 1226.1 398.55 1227.01Q399.8 1227.92 400.57 1229.33Q401.34 1230.74 401.34 1232.9Q401.34 1235.24 400.08 1236.92Q398.82 1238.6 396.77 1239.5Q394.72 1240.4 392.32 1240.4Q389.68 1240.4 387.59 1239.59Q385.5 1238.78 384.31 1237.23Q383.12 1235.68 383.12 1233.48Q383.12 1231.86 383.76 1230.6Q384.4 1229.34 385.51 1228.4Q386.62 1227.46 388.05 1226.78Q389.48 1226.1 391.06 1225.64L391.68 1226.48Q389.82 1227.18 388.65 1228.1Q387.48 1229.02 386.93 1230.29Q386.38 1231.56 386.38 1233.34Q386.38 1234.96 387.1 1236.15Q387.82 1237.34 389.15 1237.99Q390.48 1238.64 392.32 1238.64Q394.26 1238.64 395.59 1237.97Q396.92 1237.3 397.62 1236.15Q398.32 1235 398.32 1233.52Q398.32 1231.88 397.56 1230.81Q396.8 1229.74 395.55 1229.04Q394.3 1228.34 392.81 1227.78Q391.32 1227.22 389.82 1226.6Q388.32 1225.98 387.07 1225.12Q385.82 1224.26 385.06 1222.92Q384.3 1221.58 384.3 1219.56Q384.3 1217.54 385.33 1215.96Q386.36 1214.38 388.24 1213.47Q390.12 1212.56 392.64 1212.56ZM403.52 1245.94Q405.4 1244.44 406.24 1243.17Q407.08 1241.9 407.08 1240.84Q407.08 1240.24 406.68 1239.85Q406.28 1239.46 405.77 1239.17Q405.26 1238.88 404.86 1238.6Q404.46 1238.32 404.46 1237.9Q404.46 1236.76 405.14 1236.03Q405.82 1235.3 407.04 1235.3Q408.24 1235.3 409.01 1236.13Q409.78 1236.96 409.78 1238.54Q409.78 1239.58 409.5 1240.58Q409.22 1241.58 408.61 1242.61Q408 1243.64 407 1244.72Q406 1245.8 404.52 1247.04ZM422.12 1238.5Q424.12 1238.5 425.52 1237.16Q426.92 1235.82 427.66 1233.27Q428.4 1230.72 428.4 1227.08Q428.4 1224.06 427.97 1221.71Q427.54 1219.36 426.71 1217.74Q425.88 1216.12 424.7 1215.28Q423.52 1214.44 422 1214.44Q420 1214.44 418.59 1215.78Q417.18 1217.12 416.44 1219.67Q415.7 1222.22 415.7 1225.86Q415.7 1228.88 416.13 1231.24Q416.56 1233.6 417.38 1235.21Q418.2 1236.82 419.4 1237.66Q420.6 1238.5 422.12 1238.5ZM422.08 1212.56Q425.08 1212.56 427.28 1214.27Q429.48 1215.98 430.69 1219.08Q431.9 1222.18 431.9 1226.36Q431.9 1230.58 430.7 1233.74Q429.5 1236.9 427.28 1238.65Q425.06 1240.4 422.02 1240.4Q419.08 1240.4 416.87 1238.68Q414.66 1236.96 413.43 1233.86Q412.2 1230.76 412.2 1226.6Q412.2 1222.38 413.42 1219.21Q414.64 1216.04 416.86 1214.3Q419.08 1212.56 422.08 1212.56ZM447.82 1212.62V1238.02L451.26 1239.06V1240H440.9V1239.06L444.6 1238.02V1215.62L446.32 1214.9L435.24 1229.76L434.74 1228.96H450.52L454.34 1228.4L453.24 1231.78H432.54V1230.7L445.44 1212.62ZM465.36 1212.56Q467.72 1212.56 469.43 1213.37Q471.14 1214.18 472.05 1215.61Q472.96 1217.04 472.96 1218.9Q472.96 1221.3 471.14 1223.08Q469.32 1224.86 466.04 1225.7L465.02 1225.02Q467.5 1224.14 468.76 1222.75Q470.02 1221.36 470.02 1219.18Q470.02 1217.76 469.46 1216.67Q468.9 1215.58 467.81 1214.95Q466.72 1214.32 465.14 1214.32Q462.74 1214.32 461.34 1215.6Q459.94 1216.88 459.94 1218.78Q459.94 1220.38 460.71 1221.41Q461.48 1222.44 462.73 1223.11Q463.98 1223.78 465.49 1224.33Q467 1224.88 468.51 1225.49Q470.02 1226.1 471.27 1227.01Q472.52 1227.92 473.29 1229.33Q474.06 1230.74 474.06 1232.9Q474.06 1235.24 472.8 1236.92Q471.54 1238.6 469.49 1239.5Q467.44 1240.4 465.04 1240.4Q462.4 1240.4 460.31 1239.59Q458.22 1238.78 457.03 1237.23Q455.84 1235.68 455.84 1233.48Q455.84 1231.86 456.48 1230.6Q457.12 1229.34 458.23 1228.4Q459.34 1227.46 460.77 1226.78Q462.2 1226.1 463.78 1225.64L464.4 1226.48Q462.54 1227.18 461.37 1228.1Q460.2 1229.02 459.65 1230.29Q459.1 1231.56 459.1 1233.34Q459.1 1234.96 459.82 1236.15Q460.54 1237.34 461.87 1237.99Q463.2 1238.64 465.04 1238.64Q466.98 1238.64 468.31 1237.97Q469.64 1237.3 470.34 1236.15Q471.04 1235 471.04 1233.52Q471.04 1231.88 470.28 1230.81Q469.52 1229.74 468.27 1229.04Q467.02 1228.34 465.53 1227.78Q464.04 1227.22 462.54 1226.6Q461.04 1225.98 459.79 1225.12Q458.54 1224.26 457.78 1222.92Q457.02 1221.58 457.02 1219.56Q457.02 1217.54 458.05 1215.96Q459.08 1214.38 460.96 1213.47Q462.84 1212.56 465.36 1212.56Z"/>
+<text x="583" y="1238" font-size="19" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">27.0%</text>
+<rect x="338" y="1259" width="245" height="5" fill="#cfc7b6"/>
+<rect x="338" y="1259" width="66.15" height="5" fill="#2b4166"/>
+<text x="634" y="1190" font-size="14" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#534f47">BRAM36</text>
+<path aria-label="636.5" fill="#1b1a16" d="M651.84 1212 652.64 1213.28Q649.92 1214.16 647.84 1215.25Q645.76 1216.34 644.25 1217.71Q642.74 1219.08 641.77 1220.78Q640.8 1222.48 640.34 1224.54Q639.88 1226.6 639.88 1229.1Q639.88 1231.88 640.53 1234.02Q641.18 1236.16 642.51 1237.38Q643.84 1238.6 645.9 1238.6Q647.7 1238.6 648.96 1237.86Q650.22 1237.12 650.87 1235.76Q651.52 1234.4 651.52 1232.5Q651.52 1229.64 650.2 1228.1Q648.88 1226.56 646.32 1226.56Q645.36 1226.56 644.41 1226.77Q643.46 1226.98 642.57 1227.38Q641.68 1227.78 640.89 1228.34Q640.1 1228.9 639.46 1229.62L638.46 1229.26Q639.72 1227.86 640.87 1226.89Q642.02 1225.92 643.11 1225.34Q644.2 1224.76 645.26 1224.49Q646.32 1224.22 647.44 1224.22Q649.48 1224.22 651.09 1225.04Q652.7 1225.86 653.63 1227.48Q654.56 1229.1 654.56 1231.5Q654.56 1234.06 653.48 1236.07Q652.4 1238.08 650.42 1239.24Q648.44 1240.4 645.76 1240.4Q642.82 1240.4 640.78 1238.94Q638.74 1237.48 637.67 1234.98Q636.6 1232.48 636.6 1229.42Q636.6 1227.12 637.08 1225.02Q637.56 1222.92 638.63 1221.05Q639.7 1219.18 641.47 1217.55Q643.24 1215.92 645.8 1214.52Q648.36 1213.12 651.84 1212ZM663.02 1227.1 662.6 1225.6Q665.48 1224.78 667.11 1223.82Q668.74 1222.86 669.41 1221.7Q670.08 1220.54 670.08 1219.2Q670.08 1217.46 669.03 1216.26Q667.98 1215.06 665.88 1215.06Q663.68 1215.06 662.16 1216.28Q660.64 1217.5 659.96 1220.32L658.64 1220.08Q659.1 1217.64 660.19 1215.96Q661.28 1214.28 662.94 1213.42Q664.6 1212.56 666.76 1212.56Q668.82 1212.56 670.26 1213.26Q671.7 1213.96 672.46 1215.2Q673.22 1216.44 673.22 1218.1Q673.22 1219.56 672.51 1220.85Q671.8 1222.14 670.43 1223.16Q669.06 1224.18 667.04 1224.92L667.18 1224.76Q669.72 1224.5 671.51 1225.24Q673.3 1225.98 674.25 1227.53Q675.2 1229.08 675.2 1231.32Q675.2 1233.9 673.66 1235.95Q672.12 1238 669.38 1239.2Q666.64 1240.4 663.1 1240.4Q661.28 1240.4 660.16 1240.05Q659.04 1239.7 658.52 1239.11Q658 1238.52 658 1237.84Q658 1237.04 658.54 1236.54Q659.08 1236.04 659.86 1236.04Q660.28 1236.04 660.74 1236.3Q661.2 1236.56 661.71 1236.93Q662.22 1237.3 662.8 1237.69Q663.38 1238.08 664.06 1238.34Q664.74 1238.6 665.54 1238.6Q667.22 1238.6 668.66 1237.83Q670.1 1237.06 671.01 1235.54Q671.92 1234.02 671.92 1231.82Q671.92 1229.7 671.02 1228.37Q670.12 1227.04 668.49 1226.59Q666.86 1226.14 664.64 1226.7ZM694.76 1212 695.56 1213.28Q692.84 1214.16 690.76 1215.25Q688.68 1216.34 687.17 1217.71Q685.66 1219.08 684.69 1220.78Q683.72 1222.48 683.26 1224.54Q682.8 1226.6 682.8 1229.1Q682.8 1231.88 683.45 1234.02Q684.1 1236.16 685.43 1237.38Q686.76 1238.6 688.82 1238.6Q690.62 1238.6 691.88 1237.86Q693.14 1237.12 693.79 1235.76Q694.44 1234.4 694.44 1232.5Q694.44 1229.64 693.12 1228.1Q691.8 1226.56 689.24 1226.56Q688.28 1226.56 687.33 1226.77Q686.38 1226.98 685.49 1227.38Q684.6 1227.78 683.81 1228.34Q683.02 1228.9 682.38 1229.62L681.38 1229.26Q682.64 1227.86 683.79 1226.89Q684.94 1225.92 686.03 1225.34Q687.12 1224.76 688.18 1224.49Q689.24 1224.22 690.36 1224.22Q692.4 1224.22 694.01 1225.04Q695.62 1225.86 696.55 1227.48Q697.48 1229.1 697.48 1231.5Q697.48 1234.06 696.4 1236.07Q695.32 1238.08 693.34 1239.24Q691.36 1240.4 688.68 1240.4Q685.74 1240.4 683.7 1238.94Q681.66 1237.48 680.59 1234.98Q679.52 1232.48 679.52 1229.42Q679.52 1227.12 680 1225.02Q680.48 1222.92 681.55 1221.05Q682.62 1219.18 684.39 1217.55Q686.16 1215.92 688.72 1214.52Q691.28 1213.12 694.76 1212ZM702.98 1235.28Q704.1 1235.28 704.81 1235.99Q705.52 1236.7 705.52 1237.78Q705.52 1238.84 704.81 1239.56Q704.1 1240.28 702.98 1240.28Q701.88 1240.28 701.16 1239.56Q700.44 1238.84 700.44 1237.78Q700.44 1236.7 701.16 1235.99Q701.88 1235.28 702.98 1235.28ZM713.58 1240.4Q711.76 1240.4 710.66 1240.03Q709.56 1239.66 709.06 1239.07Q708.56 1238.48 708.56 1237.82Q708.56 1236.94 709.12 1236.44Q709.68 1235.94 710.32 1235.94Q710.74 1235.94 711.2 1236.19Q711.66 1236.44 712.15 1236.81Q712.64 1237.18 713.21 1237.56Q713.78 1237.94 714.44 1238.19Q715.1 1238.44 715.86 1238.44Q717.68 1238.44 719.22 1237.66Q720.76 1236.88 721.69 1235.36Q722.62 1233.84 722.62 1231.64Q722.62 1230.3 722.13 1229.1Q721.64 1227.9 720.37 1226.96Q719.1 1226.02 716.76 1225.44Q714.42 1224.86 710.72 1224.72L713.98 1212.96H721.5L726.72 1212.18L725.52 1216.02H713.96L715.18 1215.28L712.7 1223.58L712.38 1221.5Q715.44 1221.68 717.66 1222.24Q719.88 1222.8 721.38 1223.64Q722.88 1224.48 723.75 1225.58Q724.62 1226.68 725 1227.96Q725.38 1229.24 725.38 1230.7Q725.38 1232.82 724.51 1234.6Q723.64 1236.38 722.05 1237.68Q720.46 1238.98 718.3 1239.69Q716.14 1240.4 713.58 1240.4Z"/>
+<text x="879" y="1238" font-size="19" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">69.79%</text>
+<rect x="634" y="1259" width="245" height="5" fill="#cfc7b6"/>
+<rect x="634" y="1259" width="170.98550000000003" height="5" fill="#2b4166"/>
+<text x="930" y="1190" font-size="14" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#534f47">DSP48E2</text>
+<path aria-label="342" fill="#1b1a16" d="M937.56 1227.1 937.14 1225.6Q940.02 1224.78 941.65 1223.82Q943.28 1222.86 943.95 1221.7Q944.62 1220.54 944.62 1219.2Q944.62 1217.46 943.57 1216.26Q942.52 1215.06 940.42 1215.06Q938.22 1215.06 936.7 1216.28Q935.18 1217.5 934.5 1220.32L933.18 1220.08Q933.64 1217.64 934.73 1215.96Q935.82 1214.28 937.48 1213.42Q939.14 1212.56 941.3 1212.56Q943.36 1212.56 944.8 1213.26Q946.24 1213.96 947 1215.2Q947.76 1216.44 947.76 1218.1Q947.76 1219.56 947.05 1220.85Q946.34 1222.14 944.97 1223.16Q943.6 1224.18 941.58 1224.92L941.72 1224.76Q944.26 1224.5 946.05 1225.24Q947.84 1225.98 948.79 1227.53Q949.74 1229.08 949.74 1231.32Q949.74 1233.9 948.2 1235.95Q946.66 1238 943.92 1239.2Q941.18 1240.4 937.64 1240.4Q935.82 1240.4 934.7 1240.05Q933.58 1239.7 933.06 1239.11Q932.54 1238.52 932.54 1237.84Q932.54 1237.04 933.08 1236.54Q933.62 1236.04 934.4 1236.04Q934.82 1236.04 935.28 1236.3Q935.74 1236.56 936.25 1236.93Q936.76 1237.3 937.34 1237.69Q937.92 1238.08 938.6 1238.34Q939.28 1238.6 940.08 1238.6Q941.76 1238.6 943.2 1237.83Q944.64 1237.06 945.55 1235.54Q946.46 1234.02 946.46 1231.82Q946.46 1229.7 945.56 1228.37Q944.66 1227.04 943.03 1226.59Q941.4 1226.14 939.18 1226.7ZM967.1 1212.62V1238.02L970.54 1239.06V1240H960.18V1239.06L963.88 1238.02V1215.62L965.6 1214.9L954.52 1229.76L954.02 1228.96H969.8L973.62 1228.4L972.52 1231.78H951.82V1230.7L964.72 1212.62ZM989.56 1237.44 992.46 1232.44H993.5L992.2 1240.56H991.52L989.44 1240H975.3V1239.12L983.12 1230.1Q985.06 1227.88 986.15 1226.19Q987.24 1224.5 987.7 1223.16Q988.16 1221.82 988.16 1220.62Q988.16 1218.18 986.79 1216.75Q985.42 1215.32 983.04 1215.32Q981.46 1215.32 980.13 1215.86Q978.8 1216.4 977.8 1217.68Q976.8 1218.96 976.22 1221.22L974.84 1220.98Q975.72 1216.82 978.15 1214.69Q980.58 1212.56 984.16 1212.56Q986.36 1212.56 988.04 1213.45Q989.72 1214.34 990.66 1215.96Q991.6 1217.58 991.6 1219.78Q991.6 1221 991.32 1222.15Q991.04 1223.3 990.32 1224.58Q989.6 1225.86 988.29 1227.44Q986.98 1229.02 984.96 1231.12L977.46 1238.72L978.04 1236.94H990.66Z"/>
+<text x="1175" y="1238" font-size="19" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="end" letter-spacing="0" fill="#534f47">13.57%</text>
+<rect x="930" y="1259" width="245" height="5" fill="#cfc7b6"/>
+<rect x="930" y="1259" width="33.2465" height="5" fill="#2b4166"/>
+<text x="1226" y="1190" font-size="14" font-weight="700" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#534f47">BOARD POWER</text>
+<path aria-label="4.25–5.05 W" fill="#1b1a16" d="M1241.64 1212.62V1238.02L1245.08 1239.06V1240H1234.72V1239.06L1238.42 1238.02V1215.62L1240.14 1214.9L1229.06 1229.76L1228.56 1228.96H1244.34L1248.16 1228.4L1247.06 1231.78H1226.36V1230.7L1239.26 1212.62ZM1252.06 1235.28Q1253.18 1235.28 1253.89 1235.99Q1254.6 1236.7 1254.6 1237.78Q1254.6 1238.84 1253.89 1239.56Q1253.18 1240.28 1252.06 1240.28Q1250.96 1240.28 1250.24 1239.56Q1249.52 1238.84 1249.52 1237.78Q1249.52 1236.7 1250.24 1235.99Q1250.96 1235.28 1252.06 1235.28ZM1272.1 1237.44 1275 1232.44H1276.04L1274.74 1240.56H1274.06L1271.98 1240H1257.84V1239.12L1265.66 1230.1Q1267.6 1227.88 1268.69 1226.19Q1269.78 1224.5 1270.24 1223.16Q1270.7 1221.82 1270.7 1220.62Q1270.7 1218.18 1269.33 1216.75Q1267.96 1215.32 1265.58 1215.32Q1264 1215.32 1262.67 1215.86Q1261.34 1216.4 1260.34 1217.68Q1259.34 1218.96 1258.76 1221.22L1257.38 1220.98Q1258.26 1216.82 1260.69 1214.69Q1263.12 1212.56 1266.7 1212.56Q1268.9 1212.56 1270.58 1213.45Q1272.26 1214.34 1273.2 1215.96Q1274.14 1217.58 1274.14 1219.78Q1274.14 1221 1273.86 1222.15Q1273.58 1223.3 1272.86 1224.58Q1272.14 1225.86 1270.83 1227.44Q1269.52 1229.02 1267.5 1231.12L1260 1238.72L1260.58 1236.94H1273.2ZM1284.12 1240.4Q1282.3 1240.4 1281.2 1240.03Q1280.1 1239.66 1279.6 1239.07Q1279.1 1238.48 1279.1 1237.82Q1279.1 1236.94 1279.66 1236.44Q1280.22 1235.94 1280.86 1235.94Q1281.28 1235.94 1281.74 1236.19Q1282.2 1236.44 1282.69 1236.81Q1283.18 1237.18 1283.75 1237.56Q1284.32 1237.94 1284.98 1238.19Q1285.64 1238.44 1286.4 1238.44Q1288.22 1238.44 1289.76 1237.66Q1291.3 1236.88 1292.23 1235.36Q1293.16 1233.84 1293.16 1231.64Q1293.16 1230.3 1292.67 1229.1Q1292.18 1227.9 1290.91 1226.96Q1289.64 1226.02 1287.3 1225.44Q1284.96 1224.86 1281.26 1224.72L1284.52 1212.96H1292.04L1297.26 1212.18L1296.06 1216.02H1284.5L1285.72 1215.28L1283.24 1223.58L1282.92 1221.5Q1285.98 1221.68 1288.2 1222.24Q1290.42 1222.8 1291.92 1223.64Q1293.42 1224.48 1294.29 1225.58Q1295.16 1226.68 1295.54 1227.96Q1295.92 1229.24 1295.92 1230.7Q1295.92 1232.82 1295.05 1234.6Q1294.18 1236.38 1292.59 1237.68Q1291 1238.98 1288.84 1239.69Q1286.68 1240.4 1284.12 1240.4ZM1300.6 1229.96H1317V1232.02H1300.6ZM1325.2 1240.4Q1323.38 1240.4 1322.28 1240.03Q1321.18 1239.66 1320.68 1239.07Q1320.18 1238.48 1320.18 1237.82Q1320.18 1236.94 1320.74 1236.44Q1321.3 1235.94 1321.94 1235.94Q1322.36 1235.94 1322.82 1236.19Q1323.28 1236.44 1323.77 1236.81Q1324.26 1237.18 1324.83 1237.56Q1325.4 1237.94 1326.06 1238.19Q1326.72 1238.44 1327.48 1238.44Q1329.3 1238.44 1330.84 1237.66Q1332.38 1236.88 1333.31 1235.36Q1334.24 1233.84 1334.24 1231.64Q1334.24 1230.3 1333.75 1229.1Q1333.26 1227.9 1331.99 1226.96Q1330.72 1226.02 1328.38 1225.44Q1326.04 1224.86 1322.34 1224.72L1325.6 1212.96H1333.12L1338.34 1212.18L1337.14 1216.02H1325.58L1326.8 1215.28L1324.32 1223.58L1324 1221.5Q1327.06 1221.68 1329.28 1222.24Q1331.5 1222.8 1333 1223.64Q1334.5 1224.48 1335.37 1225.58Q1336.24 1226.68 1336.62 1227.96Q1337 1229.24 1337 1230.7Q1337 1232.82 1336.13 1234.6Q1335.26 1236.38 1333.67 1237.68Q1332.08 1238.98 1329.92 1239.69Q1327.76 1240.4 1325.2 1240.4ZM1344.06 1235.28Q1345.18 1235.28 1345.89 1235.99Q1346.6 1236.7 1346.6 1237.78Q1346.6 1238.84 1345.89 1239.56Q1345.18 1240.28 1344.06 1240.28Q1342.96 1240.28 1342.24 1239.56Q1341.52 1238.84 1341.52 1237.78Q1341.52 1236.7 1342.24 1235.99Q1342.96 1235.28 1344.06 1235.28ZM1358.86 1238.5Q1360.86 1238.5 1362.26 1237.16Q1363.66 1235.82 1364.4 1233.27Q1365.14 1230.72 1365.14 1227.08Q1365.14 1224.06 1364.71 1221.71Q1364.28 1219.36 1363.45 1217.74Q1362.62 1216.12 1361.44 1215.28Q1360.26 1214.44 1358.74 1214.44Q1356.74 1214.44 1355.33 1215.78Q1353.92 1217.12 1353.18 1219.67Q1352.44 1222.22 1352.44 1225.86Q1352.44 1228.88 1352.87 1231.24Q1353.3 1233.6 1354.12 1235.21Q1354.94 1236.82 1356.14 1237.66Q1357.34 1238.5 1358.86 1238.5ZM1358.82 1212.56Q1361.82 1212.56 1364.02 1214.27Q1366.22 1215.98 1367.43 1219.08Q1368.64 1222.18 1368.64 1226.36Q1368.64 1230.58 1367.44 1233.74Q1366.24 1236.9 1364.02 1238.65Q1361.8 1240.4 1358.76 1240.4Q1355.82 1240.4 1353.61 1238.68Q1351.4 1236.96 1350.17 1233.86Q1348.94 1230.76 1348.94 1226.6Q1348.94 1222.38 1350.16 1219.21Q1351.38 1216.04 1353.6 1214.3Q1355.82 1212.56 1358.82 1212.56ZM1376.12 1240.4Q1374.3 1240.4 1373.2 1240.03Q1372.1 1239.66 1371.6 1239.07Q1371.1 1238.48 1371.1 1237.82Q1371.1 1236.94 1371.66 1236.44Q1372.22 1235.94 1372.86 1235.94Q1373.28 1235.94 1373.74 1236.19Q1374.2 1236.44 1374.69 1236.81Q1375.18 1237.18 1375.75 1237.56Q1376.32 1237.94 1376.98 1238.19Q1377.64 1238.44 1378.4 1238.44Q1380.22 1238.44 1381.76 1237.66Q1383.3 1236.88 1384.23 1235.36Q1385.16 1233.84 1385.16 1231.64Q1385.16 1230.3 1384.67 1229.1Q1384.18 1227.9 1382.91 1226.96Q1381.64 1226.02 1379.3 1225.44Q1376.96 1224.86 1373.26 1224.72L1376.52 1212.96H1384.04L1389.26 1212.18L1388.06 1216.02H1376.5L1377.72 1215.28L1375.24 1223.58L1374.92 1221.5Q1377.98 1221.68 1380.2 1222.24Q1382.42 1222.8 1383.92 1223.64Q1385.42 1224.48 1386.29 1225.58Q1387.16 1226.68 1387.54 1227.96Q1387.92 1229.24 1387.92 1230.7Q1387.92 1232.82 1387.05 1234.6Q1386.18 1236.38 1384.59 1237.68Q1383 1238.98 1380.84 1239.69Q1378.68 1240.4 1376.12 1240.4ZM1418.34 1216.26 1409.3 1240.34H1407.52L1401.36 1215L1398.28 1213.96V1212.96H1408.4V1213.96L1404.9 1214.98L1409.88 1235.92H1409.1L1417.56 1212.62H1419.26L1428.46 1236.7L1426.9 1237.32L1431.84 1214.98L1428.36 1213.96V1212.96H1436.96V1213.96L1433.98 1214.98L1428.02 1240.34H1426.28L1417.22 1216.82Z"/>
+<text x="1226" y="1269" font-size="17" font-weight="400" font-family="Arial, Helvetica, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">ZCU102  ·  18 rails measured</text>
 </svg>

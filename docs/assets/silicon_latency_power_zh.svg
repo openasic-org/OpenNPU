@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1360 950" width="1360" height="950" role="img" aria-labelledby="title desc">
+<title id="title">推理时延与整板功耗</title><desc id="desc">复旦大学 VIPLAB 与 StarSilicon 联合开发的 OpenNPU v1.0。</desc>
+<rect x="0" y="0" width="1360" height="950" fill="#f8f5eb"/>
+<g transform="translate(42 28) scale(0.26)" fill="#b74c2b">
+<path d="M0 50 A50 50 0 0 1 17.86 11.7 L76 92.7 A50 50 0 0 1 53.5 99.88 L22 56V91.42 A50 50 0 0 1 0 50Z M100 50 A50 50 0 0 1 82.14 88.3 L24 7.3 A50 50 0 0 1 46.5 .12L78 44V8.58 A50 50 0 0 1 100 50Z"/></g>
+<text x="81" y="48" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#1b1a16">OPENNPU     /     图版 01</text>
+<text x="1318" y="48" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="1.55" fill="#b74c2b">ZCU102    /    实板测量</text>
+<path d="M42 74L1318 74" stroke="#1b1a16" stroke-width="1.3"/>
+<text x="40" y="144" font-size="47" font-weight="650" font-family="Noto Serif SC, Songti SC, serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">推理时延与整板功耗</text>
+<text x="42" y="185" font-size="20" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">单一比特流运行 12 款整网   ·   XCZU9EG 双时钟 139.986 / 279.972 MHz   ·   六端口 AXI4，40 位寻址</text>
+<text x="42" y="250" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#1b1a16">测试负载</text>
+<text x="314" y="250" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#2b4166">纯 PL 时延    /    毫秒，对数轴</text>
+<text x="921" y="250" font-size="14" font-weight="700" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="1.55" fill="#b74c2b">整板功耗    /    W</text>
+<path d="M42 269L1318 269" stroke="#1b1a16" stroke-width="1"/>
+<text x="314.0" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">10</text>
+<path d="M314.0 316L314.0 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="405.8755341780938" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">30</text>
+<path d="M405.8755341780938 316L405.8755341780938 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="506.56223291095307" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">100</text>
+<path d="M506.56223291095307 316L506.56223291095307 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="598.4377670890469" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">300</text>
+<path d="M598.4377670890469 316L598.4377670890469 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="699.1244658219061" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">1000</text>
+<path d="M699.1244658219061 316L699.1244658219061 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="791.0" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">3000</text>
+<path d="M791.0 316L791.0 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="921.0" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">4.0</text>
+<path d="M921.0 316L921.0 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="996.75" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">4.3</text>
+<path d="M996.75 316L996.75 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="1072.5" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">4.6</text>
+<path d="M1072.5 316L1072.5 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="1148.25" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">4.9</text>
+<path d="M1148.25 316L1148.25 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="1224.0" y="301" font-size="16" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="middle" letter-spacing="0" fill="#534f47">5.2</text>
+<path d="M1224.0 316L1224.0 854" stroke="#cfc7b6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="42" y="342" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Whisper-Tiny</text>
+<path d="M314.0 335L397.2245826499227 335" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="397.2245826499227" cy="335" r="5.6" fill="#2b4166"/>
+<text x="889" y="342" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">27.05</text>
+<path d="M921 335L1224 335" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="1003.6685" cy="335" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="342" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.33</text>
+<text x="42" y="384" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">SmolVLM2 文本</text>
+<path d="M314.0 377L434.50309777000746 377" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="434.50309777000746" cy="377" r="5.6" fill="#2b4166"/>
+<text x="889" y="384" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">42.2</text>
+<path d="M921 377L1224 377" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="986.6752500000001" cy="377" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="384" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.26</text>
+<text x="42" y="426" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">TinyCLIP ViT-8M</text>
+<path d="M314.0 419L436.1390391865982 419" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="436.1390391865982" cy="419" r="5.6" fill="#2b4166"/>
+<text x="889" y="426" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">43.08</text>
+<path d="M921 419L1224 419" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="995.7147499999999" cy="419" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="426" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.30</text>
+<text x="42" y="468" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">ResNet-18</text>
+<path d="M314.0 461L444.05497062860877 461" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="444.05497062860877" cy="461" r="5.6" fill="#2b4166"/>
+<text x="889" y="468" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">47.36</text>
+<path d="M921 461L1224 461" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="1018.9952499999999" cy="461" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="468" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.39</text>
+<text x="42" y="510" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">MobileNetV2</text>
+<path d="M314.0 503L465.7172020649982 503" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="465.7172020649982" cy="503" r="5.6" fill="#2b4166"/>
+<text x="889" y="510" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">61.36</text>
+<path d="M921 503L1224 503" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="998.2397500000001" cy="503" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="510" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.31</text>
+<text x="42" y="552" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">ResNet-50</text>
+<path d="M314.0 545L516.0689756081262 545" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="516.0689756081262" cy="545" r="5.6" fill="#2b4166"/>
+<text x="889" y="552" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">112.04</text>
+<path d="M921 545L1224 545" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="1025.2825" cy="545" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="552" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.41</text>
+<text x="42" y="594" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Mamba-2 370M</text>
+<path d="M314.0 587L521.4182562303693 587" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="521.4182562303693" cy="587" r="5.6" fill="#2b4166"/>
+<text x="889" y="594" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">119.44</text>
+<path d="M921 587L1224 587" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="984.5542499999999" cy="587" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="594" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.25</text>
+<text x="42" y="636" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Gated-DeltaNet 340M</text>
+<path d="M314.0 629L521.7154215233563 629" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="521.7154215233563" cy="629" r="5.6" fill="#2b4166"/>
+<text x="889" y="636" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">119.87</text>
+<path d="M921 629L1224 629" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="988.34175" cy="629" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="636" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.27</text>
+<text x="42" y="678" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Qwen3-0.6B</text>
+<path d="M314.0 671L545.759020061637 671" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="545.759020061637" cy="671" r="5.6" fill="#2b4166"/>
+<text x="889" y="678" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">159.79</text>
+<path d="M921 671L1224 671" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="1013.4907499999999" cy="671" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="678" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.37</text>
+<text x="42" y="720" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">ConvNeXt V2 Tiny</text>
+<path d="M314.0 713L619.6372231947462 713" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="619.6372231947462" cy="713" r="5.6" fill="#2b4166"/>
+<text x="889" y="720" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">386.56</text>
+<path d="M921 713L1224 713" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="1056.16325" cy="713" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="720" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.54</text>
+<text x="42" y="762" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">SmolVLM2 视觉</text>
+<path d="M314.0 755L625.1424334026292 755" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="625.1424334026292" cy="755" r="5.6" fill="#2b4166"/>
+<text x="889" y="762" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">412.9</text>
+<path d="M921 755L1224 755" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="1185.8472499999998" cy="755" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="762" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">5.05</text>
+<text x="42" y="804" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Qwen3-1.7B</text>
+<path d="M314.0 797L634.4719135424759 797" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="634.4719135424759" cy="797" r="5.6" fill="#2b4166"/>
+<text x="889" y="804" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">461.58</text>
+<path d="M921 797L1224 797" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="1105.80475" cy="797" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="804" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.73</text>
+<text x="42" y="846" font-size="19" font-weight="560" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#1b1a16">Visage-Image</text>
+<path d="M314.0 839L780.863423222878 839" stroke="#2b4166" stroke-width="3.5"/>
+<circle cx="780.863423222878" cy="839" r="5.6" fill="#2b4166"/>
+<text x="889" y="846" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#2b4166">2657.55</text>
+<path d="M921 839L1224 839" stroke="#d9d0be" stroke-width="1"/>
+<circle cx="1171.076" cy="839" r="6.8" fill="#b74c2b"/>
+<text x="1317" y="846" font-size="18" font-weight="600" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="end" letter-spacing="0" fill="#b74c2b">4.99</text>
+<path d="M42 878L1318 878" stroke="#cfc7b6" stroke-width="1"/>
+<text x="42" y="916" font-size="17" font-weight="400" font-family="Arial, Noto Sans SC, Microsoft YaHei, sans-serif" text-anchor="start" letter-spacing="0" fill="#534f47">纯 PL 时延由实测硬件周期换算，整板功耗覆盖 18 路 INA226。SmolVLM2 的视觉和文本分支分别测量。</text>
+<path d="M1303 909L1315 909" stroke="#534f47" stroke-width="1.3"/>
+<path d="M1309 903L1309 915" stroke="#534f47" stroke-width="1.3"/>
+</svg>

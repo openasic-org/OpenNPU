@@ -1,41 +1,34 @@
 <p align="center">
-  <img src="docs/assets/opennpu_banner.svg" alt="OpenNPU v1.0 — 复旦大学 VIPLAB × StarSilicon" width="100%"/>
+  <img src="docs/assets/opennpu_banner_zh.svg" alt="OpenNPU v1.0 — 复旦大学 VIPLAB × StarSilicon" width="100%"/>
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-2563eb.svg" alt="License"/></a>
-  <img src="https://img.shields.io/badge/ZCU102_%E7%9C%9F%E7%A1%85%E7%89%87-139.99%20%2F%20279.97%20MHz-059669.svg" alt="ZCU102 Silicon"/>
-  <img src="https://img.shields.io/badge/%E5%8D%95%E4%BD%8D%E6%B5%81%E9%80%9A%E7%94%A8%E6%80%A7-12_%E6%A8%A1%E5%9E%8B_%C2%B7_8_%E5%A4%A7%E5%AE%B6%E6%97%8F-7c3aed.svg" alt="12 Models 8 Families"/>
-  <img src="https://img.shields.io/badge/DSP_%E5%8D%A0%E7%94%A8-342_DSPs_(13.6%25)-d97706.svg" alt="342 DSPs"/>
-  <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt"><img src="https://img.shields.io/badge/HuggingFace-7--Pack_%E9%A2%84%E7%BC%96%E8%AF%91%E5%8C%85_(4.76_GiB)-f59e0b.svg" alt="HuggingFace Prebuilt"/></a>
+  <a href="README.md">English</a> ·
+  <a href="https://yanxi-lin.github.io/OpenNPU/?lang=zh">交互官网</a> ·
+  <a href="https://yanxi-lin.github.io/OpenNPU/?lang=zh#leaderboard">帕累托榜单</a> ·
+  <a href="#5-分钟快速开始">快速开始</a> ·
+  <a href="LICENSE">Apache-2.0</a> ·
+  <a href="LICENSES/GPL-2.0-only.txt">GPL-2.0-only</a>
 </p>
+
+**OpenNPU v1.0** 是一套开源的 FPGA 神经网络加速系统。复旦大学 VIPLAB 与 StarSilicon 用同一份冻结比特流，在 ZCU102 上运行了 **8 大家族的 12 款真实权重模型**。从卷积网络到语言模型和扩散模型，切换模型无需改写 RTL 或重新综合。
+
+[无板仿真](docs/simulation.md) · [微架构规范](docs/architecture.md) · [统一编译器](docs/compiler.md) · [模型库](docs/model_zoo.md) · [ZCU102 上板指南](docs/zcu102.md) · [预编译模型包](https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt)
+
+## 一份比特流如何运行多种模型
+
+PyTorch 和 ONNX 前端把模型转换为统一的 Graph IR。编译器切分计算图，交叠调度 DMA、PE 与 VPU，再由符号校验器检查由 64 字节指令组成的指令流。阵列能在三种计算形态间切换，向量单元用微码执行归一化与激活函数。
 
 <p align="center">
-  <b>由复旦大学 VIPLAB 与 StarSilicon 联合开发</b> · 主要作者：林言熙（<code>linyx0714@gmail.com</code>）<br/>
-  <a href="README.md">English README</a> ·
-  <a href="https://yanxi-lin.github.io/OpenNPU/">交互官网与帕累托榜单</a> ·
-  <a href="docs/architecture.md">微架构规范</a> ·
-  <a href="docs/model_zoo.md">模型库</a> ·
-  <a href="docs/zcu102.md">ZCU102 上板指南</a> ·
-  <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">预编译模型全家桶 (HF)</a>
+  <a href="docs/assets/architecture_zh.svg"><img src="docs/assets/architecture_zh.svg" alt="控制、访存、双时钟域和矩阵与向量引擎" width="100%"/></a>
 </p>
-
----
-
-**OpenNPU v1.0** 在 Xilinx ZCU102 的**单一冻结比特流**上，以**零模型特化**的硬件与编译栈实测运行了覆盖 **8 大模型家族的 12 款真实权重整网**——包括 CNN、ViT、语音（Whisper）、多模态 VLM（TinyCLIP / SmolVLM2）、W4 量化大语言模型（Qwen3）、状态空间模型（Mamba-2 / Gated-DeltaNet）与扩散生图（Visage-Image）。
-
-<p align="center">
-  <img src="docs/assets/architecture.svg" alt="OpenNPU v1.0 系统与微架构图" width="100%"/>
-</p>
-
----
 
 ## 核心特性
 
-- **单冻结位流通吃多架构**：0 周期三态变形 256-DSP 阵列（`16×16` 卷积/Prefill · `4×64` 宽-N 解码与 `M=1 W4` 折叠 · `4×16×4K` 宽-K 归约，集成零 DSP `W4-g32` 解压），搭配可编程 8-Lane SIMD VPU 与 6 口 40-bit DMA（`4×HP + 2×HPC`，16 GiB Seg-MMU）。
+- **硬件数据通路**：0 周期三态变形 256-DSP 阵列（`16×16` 卷积/Prefill · `4×64` 宽-N 解码与 `M=1 W4` 折叠 · `4×16×4K` 宽-K 归约，集成零 DSP `W4-g32` 解压），搭配可编程 8-Lane SIMD VPU 与 6 口 40-bit DMA（`4×HP + 2×HPC`，16 GiB Seg-MMU）。
 - **零特化 PyTorch / ONNX 统一编译器**：一条 `opennpu compile` 命令编译任意支持的 PyTorch `nn.Module` 或 ONNX（Opset 14–18）模型，内置自动多阶段图切分、三引擎交叠调度（`DMA ‖ PE ‖ VPU`）与非循环二进制符号内存验证器（`opennpu verify`）。
-- **极速 C11 单进程常驻运行时**：全栈共享唯一 `libopennpu_hal` 状态机、Linux 40-bit 三池 CMA 驱动（`opennpu_mem.ko`）与单进程常驻执行器（`opennpu-chain`），权重一次加载常驻，消除多阶段与扩散模型反复冷重载开销。
-- **开箱即用 & 极易魔改**：既可直接拉取经真硅片验证的预编译模型包在 ZCU102 上几分钟跑出真实分类/文本/人像结果，也可轻松修改算子降级、调度策略乃至 SystemVerilog RTL，并提交成绩至公开的 [ZCU102 帕累托榜单](benchmarks/README.md)。
+- **C11 单进程常驻运行时**：全栈共享唯一 `libopennpu_hal` 状态机、Linux 40-bit 三池 CMA 驱动（`opennpu_mem.ko`）与单进程常驻执行器（`opennpu-chain`），权重一次加载常驻，消除多阶段与扩散模型反复冷重载开销。
+- **部署与扩展**：既可直接拉取经真硅片验证的预编译模型包在 ZCU102 上几分钟跑出真实分类/文本/人像结果，也可轻松修改算子降级、调度策略乃至 SystemVerilog RTL，并提交成绩至公开的 [ZCU102 帕累托榜单](benchmarks/README.md)。
 
 ---
 
@@ -97,7 +90,7 @@ sudo ./fpga/zcu102/scripts/board_down.sh --execute
 
 ---
 
-## ZCU102 真硅片实测总览（139.986 / 279.972 MHz）
+## ZCU102 实板测量与解码核投影（139.986 / 279.972 MHz）
 
 以下全部数据均直接对应 [`benchmarks/receipts/`](benchmarks/receipts/) 中的 ZCU102 原始硅片回执（`XCZU9EG`：`207,885 LUT [75.9%]`、`636.5 BRAM36 [69.8%]`、`342 DSP48E2 [13.6%]`，6 口 40-bit `4×HP + 2×HPC`）：
 
@@ -119,15 +112,15 @@ sudo ./fpga/zcu102/scripts/board_down.sh --execute
 > **口径说明**：解码 `tok/s` 为实测 7-Bin 硬件核按层数外推投影（不含主机采样与未建图注意力开销）；各模型预编译包分布与上游权重许可详见 [`docs/model_zoo.md`](docs/model_zoo.md) 与 [`docs/third_party_licenses.md`](docs/third_party_licenses.md)。
 
 <p align="center">
-  <img src="docs/assets/fig1_llm_decode_efficiency.png" alt="OpenNPU v1.0 ZCU102 W4-g32 大模型解码吞吐与折叠加速实测" width="96%"/>
+  <img src="docs/assets/fig1_llm_decode_efficiency_zh.png" alt="OpenNPU v1.0 ZCU102 W4-g32 解码核逐层投影和折叠加速" width="100%"/>
 </p>
 
 <p align="center">
-  <img src="docs/assets/fig4_silicon_footprint_accuracy.png" alt="OpenNPU v1.0 13.6% 超低 DSP 占用与 1.017x 真板周期精度" width="96%"/>
+  <img src="docs/assets/fig4_silicon_footprint_accuracy_zh.png" alt="XCZU9EG 资源占用与 1.017 倍的实测和仿真周期比中位数" width="100%"/>
 </p>
 
 <p align="center">
-  <img src="docs/assets/visage_silicon_gallery.png" alt="ZCU102 真硅片 Visage-Image 生成人像与 PyTorch FP32 对比" width="84%"/>
+  <img src="docs/assets/visage_silicon_gallery_zh.png" alt="ZCU102 真硅片 Visage-Image 生成人像与 PyTorch FP32 对比" width="100%"/>
 </p>
 
 ---
@@ -149,14 +142,17 @@ OpenNPU/
 
 ---
 
-## 开放 ZCU102 帕累托刷榜社区
+## ZCU102 帕累托榜单
 
-欢迎全球高校与团队将你在 ZCU102（或其他 FPGA）上的开源或可复现 NPU 成果提交至 **OpenNPU Pareto Leaderboard**：
-- 在 [`docs/index.html`](docs/index.html) 查看交互式帕累托前沿，并用内置提交表单一键生成合规 JSON；
+欢迎提交可复现的 ZCU102 测试结果。
+
+- 在[交互榜单](https://yanxi-lin.github.io/OpenNPU/?lang=zh#leaderboard)查看负载与回执，生成 JSON 草稿并补全证据。
 - 本地运行 `python3 benchmarks/verify_submission.py benchmarks/submissions/<your_id>.json`；
 - 提交 PR 至 [`benchmarks/submissions/`](benchmarks/submissions/)（规则详见 [`benchmarks/README.md`](benchmarks/README.md)）。
 
 ---
+
+<b>由复旦大学 VIPLAB 与 StarSilicon 联合开发</b> · 主要作者：林言熙（<code>linyx0714@gmail.com</code>）
 
 ## 开源许可与引用
 

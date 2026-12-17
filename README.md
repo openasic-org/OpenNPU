@@ -3,36 +3,29 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-2563eb.svg" alt="License"/></a>
-  <img src="https://img.shields.io/badge/ZCU102_Silicon-139.99%20%2F%20279.97%20MHz-059669.svg" alt="ZCU102 Silicon"/>
-  <img src="https://img.shields.io/badge/Generality-12_Models_%C2%B7_8_Families-7c3aed.svg" alt="12 Models 8 Families"/>
-  <img src="https://img.shields.io/badge/DSP_Footprint-342_DSPs_(13.6%25)-d97706.svg" alt="342 DSPs"/>
-  <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt"><img src="https://img.shields.io/badge/HuggingFace-7--Pack_Prebuilt_(4.76_GiB)-f59e0b.svg" alt="HuggingFace Prebuilt"/></a>
+  <a href="README_ZH.md">中文</a> ·
+  <a href="https://yanxi-lin.github.io/OpenNPU/">Website</a> ·
+  <a href="https://yanxi-lin.github.io/OpenNPU/#leaderboard">Pareto leaderboard</a> ·
+  <a href="#5-minute-quickstart">Quickstart</a> ·
+  <a href="LICENSE">Apache-2.0</a> ·
+  <a href="LICENSES/GPL-2.0-only.txt">GPL-2.0-only</a>
 </p>
+
+**OpenNPU v1.0** is an open-source FPGA accelerator and software stack. VIPLAB at Fudan University and StarSilicon ran **12 real-weight models across eight families** on one frozen ZCU102 bitstream. Switching between convolutional networks, language models and diffusion models requires no RTL changes or hardware resynthesis.
+
+[Simulate without a board](docs/simulation.md) · [Architecture](docs/architecture.md) · [Compiler](docs/compiler.md) · [Model zoo](docs/model_zoo.md) · [ZCU102 guide](docs/zcu102.md) · [Prebuilt packs](https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt)
+
+## How one bitstream runs many models
+
+The PyTorch and ONNX frontends lower models to a shared graph IR. The compiler partitions the graph and schedules DMA, matrix and vector operations concurrently. A symbolic verifier checks the resulting stream of 64-byte instructions. The PE array switches between three geometries while the vector unit runs microcode for normalization and activation.
 
 <p align="center">
-  <b>Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</b> · Lead Author: Yanxi Lin (<code>linyx0714@gmail.com</code>)<br/>
-  <a href="README_ZH.md">中文文档 (README_ZH.md)</a> ·
-  <a href="https://yanxi-lin.github.io/OpenNPU/">Interactive Website &amp; Pareto Leaderboard</a> ·
-  <a href="docs/architecture.md">Architecture</a> ·
-  <a href="docs/model_zoo.md">Model Zoo</a> ·
-  <a href="docs/zcu102.md">ZCU102 Guide</a> ·
-  <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">Prebuilt Packs (HF)</a>
+  <a href="docs/assets/architecture.svg"><img src="docs/assets/architecture.svg" alt="Control and memory paths, clock domains, matrix and vector engines" width="100%"/></a>
 </p>
-
----
-
-**OpenNPU v1.0** runs **12 real-weight neural network architectures across 8 model families** — CNNs, Vision Transformers, Audio, Multimodal VLMs, W4-quantized LLMs, State-Space Models (Mamba-2, Gated-DeltaNet), and Diffusion Image Generation (Visage-Image) — on a **single frozen FPGA bitstream** on Xilinx ZCU102, with **zero model-specific RTL or compiler special-casing**.
-
-<p align="center">
-  <img src="docs/assets/architecture.svg" alt="OpenNPU v1.0 SoC and Microarchitecture" width="100%"/>
-</p>
-
----
 
 ## Why OpenNPU?
 
-- **One Frozen Bitstream for Any Architecture**: A 0-cycle morphable 256-DSP PE array (`16×16` prefill/conv · `4×64` wide-N decode · `4×16×4K` K-reduction with zero-DSP `W4-g32` dequantization) paired with a programmable 8-lane SIMD VPU and 6-port 40-bit DMA (`4×HP + 2×HPC`, 16 GiB Seg-MMU).
+- **Hardware data path**: A 0-cycle morphable 256-DSP PE array (`16×16` prefill/conv · `4×64` wide-N decode · `4×16×4K` K-reduction with zero-DSP `W4-g32` dequantization) paired with a programmable 8-lane SIMD VPU and 6-port 40-bit DMA (`4×HP + 2×HPC`, 16 GiB Seg-MMU).
 - **Zero-Specialization PyTorch & ONNX Compiler**: Compile standard PyTorch `nn.Module` or ONNX (Opset 14–18) graphs via one command (`opennpu compile`), with automatic multi-stage graph partitioning, 3-engine overlap scheduling (`DMA ‖ PE ‖ VPU`), and a non-circular binary symbolic memory verifier (`opennpu verify`).
 - **Fast Single-Process C11 Resident Runtime**: Unified `libopennpu_hal` hardware abstraction, Linux 40-bit CMA driver (`opennpu_mem.ko`), and single-process resident execution (`opennpu-chain`) that loads weights once and runs multi-stage/diffusion loops without Python cold-reload overhead.
 - **Turnkey & Hackable**: Run silicon-verified prebuilt models on ZCU102 in minutes, compile your own custom models without touching RTL, or customize operators, schedules, and SystemVerilog RTL with deterministic Verilator verification — and submit your design to the open [ZCU102 Pareto Leaderboard](benchmarks/README.md).
@@ -97,7 +90,7 @@ sudo ./fpga/zcu102/scripts/board_down.sh --execute
 
 ---
 
-## ZCU102 Silicon-Verified Highlights (139.986 / 279.972 MHz)
+## ZCU102 measurements and kernel projections (139.986 / 279.972 MHz)
 
 All measurements below come directly from raw hardware receipts stored in [`benchmarks/receipts/`](benchmarks/receipts/) on a physical ZCU102 (`XCZU9EG`, `207,885 LUT [75.9%]`, `636.5 BRAM36 [69.8%]`, `342 DSP48E2 [13.6%]`, 6-port 40-bit `4×HP + 2×HPC`):
 
@@ -119,15 +112,15 @@ All measurements below come directly from raw hardware receipts stored in [`benc
 > **Evidence Transparency**: Layer-based decode tok/s projections come from measured 7-Bin hardware kernels (excluding host sampling/unrepresented attention). See [`docs/model_zoo.md`](docs/model_zoo.md) and [`benchmarks/README.md`](benchmarks/README.md) for exact measurement scopes, prebuilt pack availability, and third-party weight licenses.
 
 <p align="center">
-  <img src="docs/assets/fig1_llm_decode_efficiency.png" alt="OpenNPU v1.0 W4-g32 LLM/VLM Decode Throughput and Fold Efficiency on ZCU102" width="96%"/>
+  <img src="docs/assets/fig1_llm_decode_efficiency.png" alt="OpenNPU v1.0 W4-g32 LLM/VLM decode kernel projections and Fold efficiency on ZCU102" width="100%"/>
 </p>
 
 <p align="center">
-  <img src="docs/assets/fig4_silicon_footprint_accuracy.png" alt="OpenNPU v1.0 Ultra-Low 13.6% DSP Footprint and 1.017x Silicon vs Simulation Accuracy" width="96%"/>
+  <img src="docs/assets/fig4_silicon_footprint_accuracy.png" alt="XCZU9EG resources and 1.017× median board-to-simulator cycle ratio" width="100%"/>
 </p>
 
 <p align="center">
-  <img src="docs/assets/visage_silicon_gallery.png" alt="ZCU102 Silicon Visage-Image Output vs PyTorch FP32 Reference" width="84%"/>
+  <img src="docs/assets/visage_silicon_gallery.png" alt="ZCU102 Silicon Visage-Image Output vs PyTorch FP32 Reference" width="100%"/>
 </p>
 
 ---
@@ -153,11 +146,13 @@ OpenNPU/
 
 Building an FPGA NPU on ZCU102? OpenNPU hosts an open, anti-spoofing **Pareto Leaderboard** comparing throughput, efficiency, resource footprint, and architectural generality across verified hardware submissions.
 
-- Explore the live chart & generate a submission JSON in [`docs/index.html`](docs/index.html)
+- Explore the [interactive leaderboard](https://yanxi-lin.github.io/OpenNPU/#leaderboard) and generate a JSON draft.
 - Read the rules & verify locally: `python3 benchmarks/verify_submission.py benchmarks/submissions/<your_entry>.json`
 - Open a PR to [`benchmarks/submissions/`](benchmarks/submissions/) — see [`benchmarks/README.md`](benchmarks/README.md).
 
 ---
+
+<b>Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</b> · Lead Author: Yanxi Lin (<code>linyx0714@gmail.com</code>)
 
 ## License & Citation
 
