@@ -123,6 +123,8 @@ def build(args, work, dest):
             graph, inputs = import_torch_module(module, (tensor,))
             with tempfile.TemporaryDirectory(dir=work) as temp:
                 result = compile_stages(graph, inputs, Path(temp), args)
+                if dest.exists() and dest.is_dir() and not any(dest.iterdir()):
+                    dest.rmdir()
                 Path(temp).rename(dest)
                 return result
         except (ValueError, RuntimeError, TypeError, KeyError, IndexError, AssertionError) as exc:

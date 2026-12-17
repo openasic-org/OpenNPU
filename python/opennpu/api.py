@@ -76,6 +76,8 @@ def compile_model(*, onnx=None, torch=None, recipe=None, out=None, inputs=None,
         path.mkdir()
         build(args, work, path)
         doc, _ = bundles.verify(path)
+        if dest.exists() and dest.is_dir() and not any(dest.iterdir()):
+            dest.rmdir()
         os.replace(path, dest)
         return doc
 
