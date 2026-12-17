@@ -1,0 +1,16 @@
+OpenNPU v1.0
+Copyright 2026 Yanxi Lin, VIPLAB (Fudan University) & StarSilicon
+
+This product is jointly developed by VIPLAB (Fudan University) and StarSilicon.
+
+Unless otherwise stated, the RTL hardware sources, compiler toolchain, C11
+user-space runtime, documentation, and benchmark tools in this repository are
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The Linux kernel memory driver (`runtime/driver/opennpu_mem.c` and
+`runtime/driver/opennpu_mem_uapi.h`) is licensed under the GNU General Public
+License v2.0 only (`GPL-2.0-only`, see `LICENSES/GPL-2.0-only.txt`).
+
+Prebuilt model weights distributed separately through GitHub Releases or
+Hugging Face Hub remain governed by their respective upstream licenses; see
+`docs/third_party_licenses.md`.

@@ -1,0 +1,32 @@
+{
+  "schema_version": "opennpu.benchmark.v1",
+  "id": "ref-llamaf-zcu102-tier4",
+  "design_name": "LlamaF (Paper Ref.)",
+  "organization": "Published Literature (ZCU102)",
+  "board": "ZCU102",
+  "fpga_part": "xczu9eg-ffvb1156-2-e",
+  "evidence_tier": "Tier-4",
+  "single_bitstream_general": false,
+  "model_families_supported": 1,
+  "workload": "TinyLlama-1.1B Decode (Paper Reference)",
+  "family": "LLM W4",
+  "precision": "INT8",
+  "scope_type": "published_literature",
+  "clock_mhz": 200.0,
+  "throughput_value": 1.5,
+  "throughput_unit": "tok/s",
+  "latency_ms": 666.67,
+  "board_power_w": 15.0,
+  "resources": {
+    "lut": 146000,
+    "bram36": 448,
+    "dsp": 1094
+  },
+  "receipt_path": null,
+  "receipt_sha256": null,
+  "receipt_recompute": null,
+  "source_url": null,
+  "repro_command": null,
+  "citation": "Xu et al., LlamaF: An Efficient Llama2 Architecture Accelerator on Embedded FPGAs (arXiv:2409.11424)",
+  "notes": "Published Tier-4 literature anchor on ZCU102 (LLM-specialized bitstream, different model size & INT8 precision)."
+}

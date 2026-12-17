@@ -1,0 +1,34 @@
+{
+  "schema_version": "opennpu.benchmark.v1",
+  "id": "opennpu-v1-zcu102-mamba2-370m",
+  "design_name": "OpenNPU v1.0",
+  "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+  "board": "ZCU102",
+  "fpga_part": "xczu9eg-ffvb1156-2-e",
+  "evidence_tier": "Tier-2",
+  "single_bitstream_general": true,
+  "model_families_supported": 8,
+  "workload": "Mamba-2 370M (Full 145-stage SSM)",
+  "family": "SSM W4",
+  "precision": "W4-g32",
+  "scope_type": "whole_network_silicon",
+  "clock_mhz": 139.986007,
+  "throughput_value": 8.37,
+  "throughput_unit": "FPS",
+  "latency_ms": 119.44,
+  "board_power_w": 4.25,
+  "resources": {
+    "lut": 207885,
+    "bram36": 636.5,
+    "dsp": 342
+  },
+  "receipt_path": "receipts/wholenet_mamba2_370m.json",
+  "receipt_sha256": "16ebc8474b49b02f76f2dbe8cd3c3ea05412d30464708210f95aa6064a8d4980",
+  "receipt_recompute": {
+    "mode": "wholenet_cycles"
+  },
+  "source_url": null,
+  "repro_command": null,
+  "citation": null,
+  "notes": "Full 145-stage real-weight Mamba-2 370M SSM execution on the same single bitstream."
+}

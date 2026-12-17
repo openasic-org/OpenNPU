@@ -1,0 +1,59 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * OpenNPU v1.0 on the ZCU102. The base tree supplies the fabric clocks.
+ * Use 128-bit reads and writes on HPC0, HPC1 and HP0 through HP3,
+ * and 32-bit control transfers on HPM0_FPD.
+ */
+/ {
+    fragment@0 {
+        target = <&fpga_full>;
+        __overlay__ {
+            #address-cells = <2>;
+            #size-cells = <2>;
+            firmware-name = "opennpu-zcu102-140m.bit.bin";
+            resets = <&zynqmp_reset 116>;
+        };
+    };
+
+    fragment@1 {
+        target = <&amba>;
+        __overlay__ {
+            #address-cells = <2>;
+            #size-cells = <2>;
+            /* Identity mapping over the 40-bit DMA address space. */
+            dma-ranges = <0x0 0x0 0x0 0x0 0x100 0x0>;
+
+            afi0: afi0 {
+                compatible = "xlnx,afi-fpga";
+                config-afi = <0 0>, <1 0>, <2 0>, <3 0>, <4 0>, <5 0>,
+                             <6 0>, <7 0>, <8 0>, <9 0>, <10 0>, <11 0>,
+                             <14 0x000>;
+                status = "okay";
+            };
+
+            opennpu@a0000000 {
+                compatible = "generic-uio";
+                linux,uio-name = "opennpu";
+                reg = <0x0 0xa0000000 0x0 0x1000>;
+                clocks = <&zynqmp_clk 71>;
+                status = "okay";
+            };
+        };
+    };
+
+    fragment@2 {
+        target = <&amba>;
+        __overlay__ {
+            opennpu_dma: opennpu-dma {
+                compatible = "ikwzm,u-dma-buf";
+                device-name = "opennpu-dma";
+                size = <0x0 0x23000000>;
+                alloc-ranges = <0x0 0x0 0x0 0x7ff00000>;
+                dma-mask = <40>;
+                status = "okay";
+            };
+        };
+    };
+};

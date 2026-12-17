@@ -1,0 +1,34 @@
+{
+  "schema_version": "opennpu.benchmark.v1",
+  "id": "opennpu-v1-zcu102-whisper-tiny",
+  "design_name": "OpenNPU v1.0",
+  "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+  "board": "ZCU102",
+  "fpga_part": "xczu9eg-ffvb1156-2-e",
+  "evidence_tier": "Tier-2",
+  "single_bitstream_general": true,
+  "model_families_supported": 8,
+  "workload": "Whisper-Tiny (Full 11-stage Audio)",
+  "family": "ViT/Audio",
+  "precision": "BF16",
+  "scope_type": "whole_network_silicon",
+  "clock_mhz": 139.986007,
+  "throughput_value": 36.97,
+  "throughput_unit": "FPS",
+  "latency_ms": 27.05,
+  "board_power_w": 4.33,
+  "resources": {
+    "lut": 207885,
+    "bram36": 636.5,
+    "dsp": 342
+  },
+  "receipt_path": "receipts/wholenet_whisper_tiny.json",
+  "receipt_sha256": "d9686f8f277d65a779117e8610bf72919ceb4cc23f0e0cd8cbe5525ab9665cdb",
+  "receipt_recompute": {
+    "mode": "wholenet_cycles"
+  },
+  "source_url": null,
+  "repro_command": null,
+  "citation": null,
+  "notes": "Full 11-stage real-weight Whisper-Tiny execution on physical ZCU102 silicon."
+}

@@ -1,0 +1,37 @@
+{
+  "schema_version": "opennpu.benchmark.v1",
+  "id": "opennpu-v1-zcu102-qwen3-0p6b-t1",
+  "design_name": "OpenNPU v1.0",
+  "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+  "board": "ZCU102",
+  "fpga_part": "xczu9eg-ffvb1156-2-e",
+  "evidence_tier": "Tier-2",
+  "single_bitstream_general": true,
+  "model_families_supported": 8,
+  "workload": "Qwen3-0.6B Decode (T=1, 28L kernel proj.)",
+  "family": "LLM W4",
+  "precision": "W4-g32",
+  "scope_type": "kernel_layer_projection",
+  "clock_mhz": 139.986007,
+  "throughput_value": 33.66,
+  "throughput_unit": "tok/s",
+  "latency_ms": 29.71,
+  "board_power_w": 4.25,
+  "resources": {
+    "lut": 207885,
+    "bram36": 636.5,
+    "dsp": 342
+  },
+  "receipt_path": "receipts/silicon_7bin_decode.json",
+  "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+  "receipt_recompute": {
+    "mode": "7bin_layer_projection",
+    "model_key": "qwen3_0p6b_w4",
+    "variant": "t1_fold",
+    "batch": 1
+  },
+  "source_url": null,
+  "repro_command": null,
+  "citation": null,
+  "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 28 layers (1.305x fold speedup; excludes attention/sampling/host)."
+}

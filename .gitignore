@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+
+# C / C++ / Kernel Driver
+runtime/build/
+runtime/driver/*.ko
+runtime/driver/*.o
+runtime/driver/*.mod*
+runtime/driver/Module.symvers
+runtime/driver/modules.order
+runtime/driver/.*.cmd
+*.o
+*.a
+*.so
+
+# Simulation & FPGA builds
+rtl/sim/obj_dir/
+*.vcd
+*.fst
+*.jou
+*.log
+*.str
+*.dcp
+*.bit
+*.bit.bin
+*.dtbo
+.Xil/
+
+# Downloaded packs & local runs
+prebuilt_packs/
+opennpu-results/
+fpga/zcu102/fixtures/smoke_high_ddr/image.bin
+work_*/
+.tmp_work/
+.DS_Store

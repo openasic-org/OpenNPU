@@ -1,0 +1,347 @@
+{
+  "schema_version": "opennpu.leaderboard.v1",
+  "board_limits": {
+    "board": "ZCU102 (XCZU9EG)",
+    "lut": 274080,
+    "bram36": 912,
+    "dsp": 2520
+  },
+  "entry_count": 8,
+  "entries": [
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-smolvlm2-t1",
+      "design_name": "OpenNPU v1.0",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 8,
+      "workload": "SmolVLM2-256M Text Decode (T=1, 30L proj.)",
+      "family": "LLM W4",
+      "precision": "W4-g32",
+      "scope_type": "kernel_layer_projection",
+      "clock_mhz": 139.986007,
+      "throughput_value": 115.12,
+      "throughput_unit": "tok/s",
+      "latency_ms": 8.69,
+      "board_power_w": 4.25,
+      "resources": {
+        "lut": 207885,
+        "bram36": 636.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/silicon_7bin_decode.json",
+      "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+      "receipt_recompute": {
+        "mode": "7bin_layer_projection",
+        "model_key": "smolvlm2_256m_w4",
+        "variant": "t1_fold",
+        "batch": 1
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 30 text decoder layers (1.258x fold speedup).",
+      "derived": {
+        "lut_pct": 75.85,
+        "bram_pct": 69.79,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 27.087,
+        "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-qwen3-0p6b-t4",
+      "design_name": "OpenNPU v1.0",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 8,
+      "workload": "Qwen3-0.6B Speculative Tree (T=4, 28L proj.)",
+      "family": "LLM W4",
+      "precision": "W4-g32",
+      "scope_type": "kernel_layer_projection",
+      "clock_mhz": 139.986007,
+      "throughput_value": 101.52,
+      "throughput_unit": "nodes/s",
+      "latency_ms": 39.4,
+      "board_power_w": 4.25,
+      "resources": {
+        "lut": 207885,
+        "bram36": 636.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/silicon_7bin_decode.json",
+      "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+      "receipt_recompute": {
+        "mode": "7bin_layer_projection",
+        "model_key": "qwen3_0p6b_w4",
+        "variant": "t4",
+        "batch": 4
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "4-node speculative tree verification (batch=4 nodes/s) projected from measured ZCU102 kernels.",
+      "derived": {
+        "lut_pct": 75.85,
+        "bram_pct": 69.79,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 23.887,
+        "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-whisper-tiny",
+      "design_name": "OpenNPU v1.0",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 8,
+      "workload": "Whisper-Tiny (Full 11-stage Audio)",
+      "family": "ViT/Audio",
+      "precision": "BF16",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 139.986007,
+      "throughput_value": 36.97,
+      "throughput_unit": "FPS",
+      "latency_ms": 27.05,
+      "board_power_w": 4.33,
+      "resources": {
+        "lut": 207885,
+        "bram36": 636.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_whisper_tiny.json",
+      "receipt_sha256": "d9686f8f277d65a779117e8610bf72919ceb4cc23f0e0cd8cbe5525ab9665cdb",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Full 11-stage real-weight Whisper-Tiny execution on physical ZCU102 silicon.",
+      "derived": {
+        "lut_pct": 75.85,
+        "bram_pct": 69.79,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 8.538,
+        "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-qwen3-0p6b-t1",
+      "design_name": "OpenNPU v1.0",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 8,
+      "workload": "Qwen3-0.6B Decode (T=1, 28L kernel proj.)",
+      "family": "LLM W4",
+      "precision": "W4-g32",
+      "scope_type": "kernel_layer_projection",
+      "clock_mhz": 139.986007,
+      "throughput_value": 33.66,
+      "throughput_unit": "tok/s",
+      "latency_ms": 29.71,
+      "board_power_w": 4.25,
+      "resources": {
+        "lut": 207885,
+        "bram36": 636.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/silicon_7bin_decode.json",
+      "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+      "receipt_recompute": {
+        "mode": "7bin_layer_projection",
+        "model_key": "qwen3_0p6b_w4",
+        "variant": "t1_fold",
+        "batch": 1
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 28 layers (1.305x fold speedup; excludes attention/sampling/host).",
+      "derived": {
+        "lut_pct": 75.85,
+        "bram_pct": 69.79,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 7.92,
+        "pareto_frontier": false
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-visage-all77",
+      "design_name": "OpenNPU v1.0",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 8,
+      "workload": "Visage-Image (77-Stage Diffusion, 256x256)",
+      "family": "Diffusion",
+      "precision": "BF16",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 139.986007,
+      "throughput_value": 22.58,
+      "throughput_unit": "img/min",
+      "latency_ms": 2657.55,
+      "board_power_w": 4.99,
+      "resources": {
+        "lut": 207885,
+        "bram36": 636.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_visage_all77.json",
+      "receipt_sha256": "0a9a71463955aa6431d27bfc227fb9b2516271456f9076dbe16e3334f891f970",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Real 256x256 portrait generation on physical ZCU102 silicon (59.48 dB tensor PSNR, 0.9996 SSIM).",
+      "derived": {
+        "lut_pct": 75.85,
+        "bram_pct": 69.79,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 4.525,
+        "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-resnet18",
+      "design_name": "OpenNPU v1.0",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 8,
+      "workload": "ResNet-18 (Full 10-stage ImageNet)",
+      "family": "CNN",
+      "precision": "BF16",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 139.986007,
+      "throughput_value": 21.12,
+      "throughput_unit": "FPS",
+      "latency_ms": 47.36,
+      "board_power_w": 4.39,
+      "resources": {
+        "lut": 207885,
+        "bram36": 636.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_resnet18.json",
+      "receipt_sha256": "33317c7de5d5f7f9110598a380ad3eb306ae2d41dc7f9619aa68a1f467fa9d6c",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Full 10-stage real-weight ImageNet inference on physical ZCU102 silicon (exact Top-1).",
+      "derived": {
+        "lut_pct": 75.85,
+        "bram_pct": 69.79,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 4.811,
+        "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-mamba2-370m",
+      "design_name": "OpenNPU v1.0",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 8,
+      "workload": "Mamba-2 370M (Full 145-stage SSM)",
+      "family": "SSM W4",
+      "precision": "W4-g32",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 139.986007,
+      "throughput_value": 8.37,
+      "throughput_unit": "FPS",
+      "latency_ms": 119.44,
+      "board_power_w": 4.25,
+      "resources": {
+        "lut": 207885,
+        "bram36": 636.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_mamba2_370m.json",
+      "receipt_sha256": "16ebc8474b49b02f76f2dbe8cd3c3ea05412d30464708210f95aa6064a8d4980",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Full 145-stage real-weight Mamba-2 370M SSM execution on the same single bitstream.",
+      "derived": {
+        "lut_pct": 75.85,
+        "bram_pct": 69.79,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 1.969,
+        "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "ref-llamaf-zcu102-tier4",
+      "design_name": "LlamaF (Paper Ref.)",
+      "organization": "Published Literature (ZCU102)",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-4",
+      "single_bitstream_general": false,
+      "model_families_supported": 1,
+      "workload": "TinyLlama-1.1B Decode (Paper Reference)",
+      "family": "LLM W4",
+      "precision": "INT8",
+      "scope_type": "published_literature",
+      "clock_mhz": 200.0,
+      "throughput_value": 1.5,
+      "throughput_unit": "tok/s",
+      "latency_ms": 666.67,
+      "board_power_w": 15.0,
+      "resources": {
+        "lut": 146000,
+        "bram36": 448,
+        "dsp": 1094
+      },
+      "receipt_path": null,
+      "receipt_sha256": null,
+      "receipt_recompute": null,
+      "source_url": null,
+      "repro_command": null,
+      "citation": "Xu et al., LlamaF: An Efficient Llama2 Architecture Accelerator on Embedded FPGAs (arXiv:2409.11424)",
+      "notes": "Published Tier-4 literature anchor on ZCU102 (LLM-specialized bitstream, different model size & INT8 precision).",
+      "derived": {
+        "lut_pct": 53.27,
+        "bram_pct": 49.12,
+        "dsp_pct": 43.41,
+        "throughput_per_w": 0.1,
+        "pareto_frontier": true
+      }
+    }
+  ]
+}

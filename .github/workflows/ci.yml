@@ -1,0 +1,36 @@
+name: OpenNPU CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  runtime-c11:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test C11/C++17 runtime & GGML backend
+        run: |
+          make build
+          make -C runtime test
+
+  python-and-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build native runtime
+        run: make build
+      - name: Install OpenNPU and test dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -e . numpy onnx
+      - name: Run unit, release, and integration suites
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -t . -v
+      - name: Verify Pareto leaderboard and docs static site
+        run: make docs

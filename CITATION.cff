@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use OpenNPU in your research or engineering work, please cite this release."
+title: "OpenNPU v1.0: An Open-Source General-Purpose FPGA NPU, Zero-Specialization Compiler, and C11 Resident Runtime"
+type: software
+version: "1.0.0"
+date-released: "2026-12-17"
+license: Apache-2.0
+authors:
+  - family-names: "Lin"
+    given-names: "Yanxi"
+    email: "linyx0714@gmail.com"
+    affiliation: "VIPLAB, Fudan University; StarSilicon"
+  - name: "VIPLAB, Fudan University & StarSilicon"
+keywords:
+  - fpga
+  - npu
+  - deep-learning-accelerator
+  - compiler
+  - zcu102
+  - systemverilog
+  - quantization
+  - open-hardware

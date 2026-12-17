@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opennpu"
+version = "1.0.0"
+description = "OpenNPU compiler, binary verifier and ZCU102 runtime tools"
+requires-python = ">=3.10"
+authors = [{ name = "Yanxi Lin", email = "linyx0714@gmail.com" }]
+dependencies = ["numpy>=1.21"]
+
+[project.optional-dependencies]
+board = ["numpy>=1.21", "Pillow>=9.0"]
+host = ["onnx>=1.17", "torch>=2.6", "Pillow>=9.0"]
+recipes = [
+    "onnx>=1.17", "torch>=2.6", "Pillow>=9.1", "torchvision>=0.21",
+    "transformers>=4.52,<5", "safetensors", "huggingface_hub>=0.26,<1",
+    "einops", "accelerate",
+]
+
+[project.scripts]
+opennpu = "opennpu.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+
+[tool.setuptools.packages.find]
+where = ["python"]
+include = ["opennpu", "opennpu.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"opennpu.recipes" = ["catalog.json"]
+"opennpu.board" = ["labels.json"]

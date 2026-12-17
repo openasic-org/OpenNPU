@@ -1,0 +1,1 @@
+{"mode":"verify-mmu-id","mock":false,"passed":true,"n1pb_magic":"0x4e315042","n2mu_id":"0x4e324d55","n2mu_cap":"0x64280100","n_ports":6,"expected_ports":6,"n_ctx":4,"pa_w":40,"n_tbl":256,"n2mu_status":"0x00000400","init_done":true}
