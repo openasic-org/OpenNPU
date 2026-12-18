@@ -1,6 +1,7 @@
 .PHONY: build test sim driver docs clean help
 
 PYTHON ?= python3
+VERILATOR ?= verilator
 
 help:
 	@echo "OpenNPU v1.0 Top-Level Targets:"
@@ -18,6 +19,7 @@ driver:
 	$(MAKE) -C runtime driver
 
 sim:
+	@command -v "$(VERILATOR)" >/dev/null || { echo "Install Verilator with --timing support or set VERILATOR=/path/to/verilator (docs/simulation.md)." >&2; exit 1; }
 	$(MAKE) -C rtl/sim
 
 test: build

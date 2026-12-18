@@ -12,7 +12,7 @@ from pathlib import Path
 BENCH_DIR = Path(__file__).resolve().parent
 ZCU102_LIMITS = {"lut": 274080, "bram36": 912.0, "dsp": 2520}
 VALID_TIERS = {"Tier-1", "Tier-2", "Tier-3", "Tier-4"}
-VALID_FAMILIES = {"LLM W4", "CNN", "ViT/Audio", "VLM", "SSM W4", "Diffusion", "Multi-Family"}
+VALID_FAMILIES = {"LLM W4", "LLM INT8", "CNN", "ViT/Audio", "VLM", "SSM W4", "Diffusion", "Multi-Family"}
 VALID_UNITS = {"tok/s", "nodes/s", "FPS", "img/min"}
 VALID_SCOPES = {"whole_network_silicon", "kernel_layer_projection", "published_literature"}
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,64}$")
@@ -137,6 +137,10 @@ def verify_submission(path: Path) -> dict:
                                     errors.append(f"latency_ms {data['latency_ms']} diverges from 7bin receipt ({calc_ms:.3f} ms)")
                     else:
                         errors.append(f"unknown receipt_recompute.mode: {mode!r}")
+
+    citation = data.get("citation")
+    if tier in {"Tier-3", "Tier-4"} and (not isinstance(citation, str) or not citation.strip()):
+        errors.append(f"{tier} requires an evidence citation")
 
     if tier == "Tier-1":
         if not data.get("source_url") or not data.get("repro_command"):

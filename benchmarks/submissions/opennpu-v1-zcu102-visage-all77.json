@@ -8,7 +8,7 @@
   "evidence_tier": "Tier-2",
   "single_bitstream_general": true,
   "model_families_supported": 8,
-  "workload": "Visage-Image (77-Stage Diffusion, 256x256)",
+  "workload": "Visage-Image all-77 (107 dispatches, 256x256)",
   "family": "Diffusion",
   "precision": "BF16",
   "scope_type": "whole_network_silicon",
@@ -23,12 +23,12 @@
     "dsp": 342
   },
   "receipt_path": "receipts/wholenet_visage_all77.json",
-  "receipt_sha256": "0a9a71463955aa6431d27bfc227fb9b2516271456f9076dbe16e3334f891f970",
+  "receipt_sha256": "0834e519c675f3b8140dfddaae8fc1620e1322cc8fe2d14b5745fe26ffa83ab8",
   "receipt_recompute": {
     "mode": "wholenet_cycles"
   },
   "source_url": null,
   "repro_command": null,
   "citation": null,
-  "notes": "Real 256x256 portrait generation on physical ZCU102 silicon (59.48 dB tensor PSNR, 0.9996 SSIM)."
+  "notes": "Text, one conditional DiT step and VAE decode of a pinned final latent. Tensor PSNR 59.48 dB, SSIM 0.9996. The rate covers this partial pipeline."
 }

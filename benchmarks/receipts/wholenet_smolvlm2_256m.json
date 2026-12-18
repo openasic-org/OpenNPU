@@ -1,5 +1,6 @@
 {
-  "schema": "tome_n2_v10p3_llm_vlm_ssm_e2e_receipt_v2",
+  "schema": "opennpu_llm_vlm_ssm_e2e_receipt_v2",
+  "sanitization_note": "OpenNPU public copy v1. Legacy schema name replaced. Measurements, timestamps and digests unchanged.",
   "backend": "zcu102",
   "mock": false,
   "silicon_qualified": false,

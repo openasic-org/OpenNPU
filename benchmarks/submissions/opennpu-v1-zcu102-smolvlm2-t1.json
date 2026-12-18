@@ -23,7 +23,7 @@
     "dsp": 342
   },
   "receipt_path": "receipts/silicon_7bin_decode.json",
-  "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+  "receipt_sha256": "361117e6ba6a5ffeb1826d75f8ed621d3d2e02d0069b30d94ac586fb946ff4a9",
   "receipt_recompute": {
     "mode": "7bin_layer_projection",
     "model_key": "smolvlm2_256m_w4",
@@ -33,5 +33,5 @@
   "source_url": null,
   "repro_command": null,
   "citation": null,
-  "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 30 text decoder layers (1.258x fold speedup)."
+  "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 30 text decoder layers (1.258x fold speedup). Pooled power across the seven-bin decode suite."
 }

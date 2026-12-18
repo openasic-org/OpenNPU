@@ -1,5 +1,6 @@
 {
-  "schema": "tome.n2.v10p3.visage_e2e_run_receipt.v2",
+  "schema": "opennpu.visage_e2e_run_receipt.v2",
+  "sanitization_note": "OpenNPU public copy v1. Legacy schema name replaced. Local board paths in visage_dir and trajectory_npz redacted. Measurements, timestamps and digests unchanged.",
   "backend": "zcu102",
   "mock": false,
   "silicon_qualified": true,
@@ -8,8 +9,8 @@
   "mode": "all-77-chain",
   "execution_scope": "decoupled_3chain_text8L_ditStep0_vaeFromPinnedFinalLatent_77unique_107dispatches",
   "acceptance_kind": "reference_numerical_verification",
-  "visage_dir": "/home/ubuntu/tome-n1-linyx/v10p3_prestage/s4_silicon_bundle_v10p3_final/wholenet_e2e/visage_image",
-  "trajectory_npz": "/home/ubuntu/tome-n1-linyx/v10p3_prestage/s4_silicon_bundle_v10p3_final/wholenet_e2e/external/visage_TRAJECTORY.npz",
+  "visage_dir": "<redacted:local_board_staging_path>",
+  "trajectory_npz": "<redacted:local_board_staging_path>",
   "power_enabled": true,
   "text_encoder": {
     "layers": 8,

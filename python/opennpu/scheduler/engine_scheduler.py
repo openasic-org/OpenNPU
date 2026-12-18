@@ -326,6 +326,10 @@ def choose_balanced_tile_rows(rows: int) -> int | None:
         if 32 < cand <= 64:
             return cand
         return None
+    # Long stripes amortize DMA and VPU launch overhead. Prefer a
+    # complete pair of 48-row tiles to an unpaired 64-row tail.
+    if rows >= 4 * 64:
+        return 48 if rows % (2 * 48) == 0 and rows % (2 * 64) else 64
     # For M > 128, if default 32 leaves a tiny odd trailing tile (e.g. M=130 -> 5 tiles:
     # 32,32,32,32,2), try 40/48/56/64 to achieve an even tile count with fewer pages.
     default_tiles = (rows + 31) // 32
@@ -2005,6 +2009,49 @@ def prove_schedule_equivalence(
                 required |= bit[producer.name]
         if ancestors[consumer.name] & required != required:
             raise ValueError(f'Schedule lost SRAM or DDR hazard dependency for {consumer.name}')
+
+
+def _balance_prefetch(page: tuple[TileCommand, ...], profile: HWProfile) -> tuple[TileCommand, ...]:
+    """Place independent loads in DMA gaps, preserving the compute order."""
+    weights = [c for c in page if c.payload[0] == 4 and len(c.payload) == 5
+               and c.writes and c.writes[0].space in _W_SWAP]
+    if len(weights) < 2:
+        return page
+    costs = {c.name: estimate_command_cycles(c, hw_profile=profile) for c in page}
+    for c in page:
+        if c.payload[0] == 2 and not (c.payload[1] & 0x300):
+            # Two matrix ticks per core tick, with longer W4 stripe reloads.
+            costs[c.name] = costs[c.name] * (3 if c.payload[1] & 16 else 2) // 4
+    order = list(page)
+    best = _evaluate_page_cycles(order, costs)
+    # Cluster the first consumer's inputs before independent parameter loads.
+    for consumer in [c for c in page if c.engine != Engine.DMA][:3]:
+        trial = order.copy()
+        for load in reversed(order[:order.index(consumer)]):
+            if _is_direct_dma_load(load) and load.payload[0] == 4 and _intersects(load.writes, consumer.reads):
+                i = j = trial.index(load)
+                while j > 0 and not _conflict(trial[j - 1], load):
+                    j -= 1
+                trial.insert(j, trial.pop(i))
+        score = _evaluate_page_cycles(trial, costs)
+        if score < best:
+            order, best = trial, score
+    for load in weights:
+        index = order.index(load)
+        dest = index
+        for step in (-1, 1):
+            for j in range(index + step, len(order) if step > 0 else -1, step):
+                if _conflict(load, order[j]):
+                    break
+                if order[j].engine != Engine.DMA:
+                    continue
+                trial = order.copy()
+                trial.insert(j, trial.pop(index))
+                score = _evaluate_page_cycles(trial, costs)
+                if score < best:
+                    best, dest = score, j
+        order.insert(dest, order.pop(index))
+    return tuple(order)
 
 
 def _schedule_single_page(
@@ -4619,6 +4666,8 @@ def coalesce_and_schedule_pages(
                     )
 
     cand_pages = tuple(scheduled_list)
+    if prof.name == 'opennpu_v1':
+        cand_pages = tuple(_balance_prefetch(page, prof) for page in cand_pages)
 
     # Step 4: Cross-page prefetch across remaining multi-page boundaries (skip when cross-page SRAM live ranges exist)
     cross_page_moves = 0

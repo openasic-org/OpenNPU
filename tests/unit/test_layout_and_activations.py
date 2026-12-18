@@ -18,6 +18,239 @@ from opennpu.frontend.reference import Reference
 from opennpu.verifier.capture import capture
 
 
+def _audio_reduction(pool, reduce):
+    import torch
+
+    class Audio(torch.nn.Module):
+        def forward(self, x):
+            return reduce(pool(x, 2), -1)
+
+    return Audio()
+
+
+def avg_argmax():
+    import torch
+    return _audio_reduction(torch.nn.functional.avg_pool1d, torch.argmax)
+
+
+def avg_sum():
+    import torch
+    return _audio_reduction(torch.nn.functional.avg_pool1d, torch.sum)
+
+
+def avg_log_softmax():
+    import torch
+    return _audio_reduction(torch.nn.functional.avg_pool1d, torch.log_softmax)
+
+
+def max_argmax():
+    import torch
+    return _audio_reduction(torch.nn.functional.max_pool1d, torch.argmax)
+
+
+def max_sum():
+    import torch
+    return _audio_reduction(torch.nn.functional.max_pool1d, torch.sum)
+
+
+def max_log_softmax():
+    import torch
+    return _audio_reduction(torch.nn.functional.max_pool1d, torch.log_softmax)
+
+
+def regroup_audio():
+    import torch
+
+    class Regroup(torch.nn.Module):
+        def forward(self, x):
+            pooled = torch.nn.functional.avg_pool1d(x, 2)
+            return torch.nn.functional.avg_pool1d(pooled.squeeze(0).reshape(1, 16, 16), 2)
+
+    return Regroup()
+
+
+def _unary(fn):
+    import torch
+
+    class Unary(torch.nn.Module):
+        def forward(self, x):
+            return fn(x)
+
+    return Unary()
+
+
+def max_index():
+    return _unary(lambda x: x.argmax(-1))
+
+
+def min_index():
+    return _unary(lambda x: x.argmin(-1))
+
+
+def sine():
+    return _unary(lambda x: x.sin())
+
+
+def cosine():
+    return _unary(lambda x: x.cos())
+
+
+def floor_values():
+    return _unary(lambda x: x.floor())
+
+
+def ceil_values():
+    return _unary(lambda x: x.ceil())
+
+
+def floor_plus_ceil():
+    return _unary(lambda x: x.floor() + x.ceil())
+
+
+def log_sigmoid():
+    from torch import nn
+    return nn.LogSigmoid()
+
+
+def masked_logits():
+    import torch
+
+    class Masked(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.register_buffer('mask', torch.tensor([[0., -torch.inf] * 8]))
+
+        def forward(self, x):
+            return torch.softmax(x + self.mask, -1)
+
+    return Masked()
+
+
+def row_sums():
+    from torch import nn
+
+    class Sum(nn.Module):
+        def forward(self, x):
+            return x.sum(-1)
+
+    return Sum()
+
+
+def upsample_blend():
+    from torch import nn
+    return nn.Upsample((7, 9), mode='bilinear', align_corners=False)
+
+
+def decoder_conv():
+    import torch
+    from torch import nn
+    torch.manual_seed(101)
+    return nn.ConvTranspose2d(3, 12, 3, stride=2, padding=1, output_padding=1)
+
+
+def pooled_image():
+    from torch import nn
+    return nn.Sequential(nn.BatchNorm2d(12, affine=False), nn.AdaptiveMaxPool2d(1), nn.Hardswish())
+
+
+def audio_chain():
+    from torch import nn
+    return nn.Sequential(nn.AvgPool1d(3, 2, 1), nn.Softplus(), nn.MaxPool1d(2), nn.LogSigmoid())
+
+
+def contractions():
+    import torch
+    from torch import nn
+
+    class Pairwise(nn.Module):
+        def forward(self, x):
+            return torch.einsum('bhid,bhjd->bhij', x, x * .7)
+
+    return Pairwise()
+
+
+def moments():
+    import torch
+    from torch import nn
+
+    class Moments(nn.Module):
+        def forward(self, x):
+            return x.std(-1, keepdim=True) + x.var(-1, correction=0, keepdim=True)
+
+    return Moments()
+
+
+def row_deviation():
+    from torch import nn
+
+    class Deviation(nn.Module):
+        def forward(self, x):
+            return x.std(-1)
+
+    return Deviation()
+
+
+def spatial_variance():
+    from torch import nn
+
+    class Variance(nn.Module):
+        def forward(self, x):
+            return x.relu().var((2, 3))
+
+    return Variance()
+
+
+def channel_scalar():
+    from torch import nn
+
+    class Router(nn.Module):
+        def forward(self, x):
+            return x * x.softmax(-1)[:, 3:4]
+
+    return Router()
+
+
+def image_log():
+    from torch import nn
+    return nn.Sequential(nn.Tanh(), nn.LogSigmoid())
+
+
+def per_head_norm():
+    import torch
+    from torch import nn
+
+    class PerHead(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.register_buffer('scale', torch.linspace(.75, 1.25, 32))
+
+        def forward(self, x):
+            return x * torch.rsqrt(x.pow(2).mean(-1, True) + 1e-5) * self.scale
+
+    return PerHead()
+
+
+def positions():
+    import torch
+    from torch import nn
+
+    class Fourier(nn.Module):
+        def forward(self, x):
+            return x.sin() + .2 * x.cos()
+
+    return Fourier()
+
+
+def integer_parts():
+    from torch import nn
+
+    class IntegerParts(nn.Module):
+        def forward(self, x):
+            return x.floor() + x.ceil() + x.round()
+
+    return IntegerParts()
+
+
 def classifier():
     import torch
     from torch import nn
@@ -123,6 +356,121 @@ def hard_sigmoid():
     return nn.Hardsigmoid()
 
 
+def narrow_activation():
+    from torch import nn
+    return nn.Sequential(nn.CELU(.875), nn.GELU())
+
+
+def mish():
+    from torch import nn
+    return nn.Mish()
+
+
+def cutoff():
+    from torch import nn
+    return nn.Sequential(nn.Tanh(), nn.Hardshrink(.5))
+
+
+def projected_attention():
+    import torch
+    from torch import nn
+    from torch.nn import functional as F
+
+    class Project(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.proj = nn.Linear(48, 48, bias=False)
+            self.register_buffer('bias', torch.randn(3, 3, 3) * .1, persistent=False)
+
+        def forward(self, x):
+            q = self.proj(x).view(1, 3, 3, 16).transpose(1, 2)
+            y = F.scaled_dot_product_attention(q, q, q, attn_mask=self.bias)
+            return x + y.transpose(1, 2).reshape(1, 3, 48)
+
+    return Project().bfloat16()
+
+
+def window_projection():
+    from torch import nn
+
+    class Windows(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.layer = nn.Linear(16, 32)
+
+        def forward(self, x):
+            y = x.view(1, 2, 2, 2, 4, 16).permute(0, 1, 3, 2, 4, 5)
+            return self.layer(y.reshape(32, 16))
+
+    return Windows().half()
+
+
+def branch_outputs():
+    from torch import nn
+
+    class Branch(nn.Module):
+        def forward(self, hidden, cond):
+            z = hidden.relu()
+            return z + cond, z, cond, z
+
+    return Branch()
+
+
+def irregular_mean():
+    from torch import nn
+    return nn.AdaptiveAvgPool2d((3, 4))
+
+
+def irregular_max():
+    from torch import nn
+    return nn.AdaptiveMaxPool2d((3, 4))
+
+
+def padded_norm():
+    from torch import nn
+
+    class Norm(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.norm = nn.LayerNorm(17)
+
+        def forward(self, x):
+            return self.norm(x.permute(0, 2, 3, 1)).permute(0, 3, 1, 2)
+
+    return Norm()
+
+
+def ceil_pool():
+    from torch import nn
+    return nn.MaxPool2d(3, 2, 1, ceil_mode=True)
+
+
+def causal():
+    from torch import nn
+    from torch.nn import functional as F
+
+    class Attention(nn.Module):
+        def forward(self, x):
+            return F.scaled_dot_product_attention(x, x, x, is_causal=True)
+
+    return Attention()
+
+
+def log_probs():
+    from torch import nn
+    return nn.LogSoftmax(-1)
+
+
+def minimum_index():
+    from torch import nn
+
+    class Minimum(nn.Module):
+        def forward(self, x):
+            return x.argmin(-1)
+
+    return Minimum()
+
+
 def ordered():
     from torch import nn
     return nn.Sequential(spatial(), nn.Softmax(dim=1))
@@ -191,6 +539,33 @@ def projection():
 
 
 class LayoutContractTests(unittest.TestCase):
+    def test_nct_requires_verified_operands(self):
+        from opennpu.frontend.canonical import FrontendGraph, FrontendNode
+        from opennpu.scheduler.partitioner import tensor_layouts
+
+        shape = (1, 16, 16)
+        constants = {k: np.ones(s, dtype=np.float32) for k, s in
+                     [('ch', (1, 16, 1)), ('column', (16, 1)), ('time', (1, 1, 16)), ('full', shape), ('weight', (16, 16))]}
+        nodes = [
+            FrontendNode('avgpool1d', ('x',), 'pool', shape),
+            FrontendNode('reshape', ('pool',), 'same', shape),
+            FrontendNode('relu', ('same',), 'act', shape),
+            FrontendNode('mul', ('pool', 'act'), 'both', shape),
+            FrontendNode('add', ('ch', 'both'), 'channel', shape),
+            FrontendNode('sub', ('channel', 'column'), 'bias', shape),
+            FrontendNode('add', ('pool', 'time'), 'temporal', shape),
+            FrontendNode('mul', ('full', 'pool'), 'ordinary', shape),
+            FrontendNode('where', ('time', 'pool', 'act'), 'mask', shape),
+            FrontendNode('future_op', ('pool',), 'unknown', shape),
+            FrontendNode('linear', ('pool', 'weight'), 'rows', shape),
+            FrontendNode('add', ('rows', 'pool'), 'mixed', shape),
+            FrontendNode('maxpool1d', ('rows',), 'again', (1, 16, 8)),
+        ]
+        graph = FrontendGraph({'x': ((1, 16, 32), 'fp32')}, constants, nodes, 'again')
+        layouts = tensor_layouts(graph, nodes)
+        self.assertEqual({name for name, layout in layouts.items() if layout == 'nct'},
+                         {'x', 'pool', 'same', 'act', 'both', 'channel', 'bias', 'again'})
+
     def test_tolerance_preserves_physical_verdict(self):
         a = np.array([1.0, -1.0], dtype=np.float32)
         b = np.nextafter(a, np.float32(2.0))
@@ -222,21 +597,24 @@ class LayoutContractTests(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec('torch') and importlib.util.find_spec('onnx'),
                      'requires torch and onnx')
 class ModelTests(unittest.TestCase):
-    def compare(self, factory, shape, routes=('direct',), scale=1.0, limit=512, sample=None):
+    def compare(self, factory, shape, routes=('direct',), scale=1.0, limit=512, sample=None, check=None,
+                single_op=False):
         import torch
         torch.manual_seed(17)
         x = torch.randn(shape) * scale if sample is None else sample
         model = factory().eval()
         with torch.no_grad():
             target = model(x).numpy()
+        check = check or self.check_fp32
         for route in routes:
             with self.subTest(model=factory.__name__, route=route), tempfile.TemporaryDirectory() as tmp:
                 work = Path(tmp)
                 bundle = work / 'bundle'
                 np.save(work / 'x.npy', x.numpy())
-                if route == 'onnx':
+                if route in ('onnx', 'onnx18'):
                     torch.onnx.export(model, (x,), work / 'model.onnx', input_names=['x'],
-                                      output_names=['output'], opset_version=17, dynamo=False)
+                                      output_names=['output'], opset_version=18 if route == 'onnx18' else 17,
+                                      dynamo=False)
                     source = dict(onnx=work / 'model.onnx')
                 else:
                     source = dict(torch=f'{__file__}:{factory.__name__}', input_shape=','.join(map(str, shape)),
@@ -244,26 +622,333 @@ class ModelTests(unittest.TestCase):
                 torch.compiler.reset()
                 compile_model(**source, inputs=work / 'x.npy', quant='bf16', out=bundle, max_stage_ops=limit)
                 self.assertTrue(verify_bundle(bundle, strict=True)['verified'])
-                manifest = json.loads((bundle / 'bundle_manifest.json').read_text())
-                if limit < 512:
+                manifest = json.loads((bundle / 'bundle_manifest.json').read_text(encoding='utf-8'))
+                if single_op:
+                    self.assertEqual(len(manifest['stages']), 1)
+                elif limit < 512:
                     self.assertGreater(len(manifest['stages']), 1)
                 last = bundle / manifest['stages'][-1]
                 expected = unpack_output_bytes(last.with_name('expected.bin').read_bytes(),
-                                               json.loads(last.read_text()))
-                self.check_fp32(expected, target)
+                                               json.loads(last.read_text(encoding='utf-8')))
+                check(expected, target)
                 if os.environ.get('OPENNPU_SIM'):
                     observations = {}
                     policy = Reference('cosine', 0.99999)
                     capture({'test': bundle}, os.environ['OPENNPU_SIM'], observations, policy=policy)
                     actual, ref = observations['test']
                     self.assertTrue(policy.compare(actual, ref, exact=np.array_equal(actual, ref))['passed'])
-                    self.check_fp32(actual, target)
+                    check(actual, target)
 
     def check_fp32(self, actual, target):
         self.assertEqual(actual.shape, target.shape)
+        if target.dtype.kind in 'iu':
+            np.testing.assert_array_equal(actual, target)
+            return
         a, b = actual.ravel().astype(float), target.ravel().astype(float)
         self.assertGreaterEqual(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)), 0.9999)
         self.assertLess(np.sqrt(np.mean((a - b)**2)) / np.max(abs(b)), 10**(-50 / 20))
+
+    def test_audio_time_axis(self):
+        import torch
+        for c, t in ((16, 32), (32, 16)):
+            channels = torch.arange(c, dtype=torch.float32).view(1, c, 1)
+            for factory in (avg_argmax, max_argmax, avg_sum, max_sum, avg_log_softmax, max_log_softmax):
+                x = channels.expand(1, c, t).contiguous()
+                if factory in (avg_argmax, max_argmax):
+                    x = x - torch.arange(t) / 64.
+                for limit in (512, 1):
+                    with self.subTest(shape=x.shape, limit=limit):
+                        self.compare(factory, x.shape, ('direct', 'onnx', 'onnx18'), sample=x, limit=limit,
+                                     check=lambda a, b: np.testing.assert_allclose(a, b, atol=2e-5, rtol=0))
+
+    def test_audio_views_restore_time_axis(self):
+        from itertools import product
+        from unittest.mock import patch
+        import torch
+
+        class Audio(torch.nn.Module):
+            def forward(self, x):
+                y = pool(x, 2)
+                rows = y.squeeze(0) if view == 'squeeze' else y.reshape(c, t // 2)
+                return reduce(rows, -1)
+
+        pools = (torch.nn.functional.avg_pool1d, torch.nn.functional.max_pool1d)
+        reductions = (torch.argmax, torch.argmin, torch.sum, torch.log_softmax)
+        for c, t in ((16, 32), (32, 16)):
+            # Exact BF16 integers distinguish channel and time even for square outputs.
+            x = torch.arange(c, dtype=torch.float32)[None, :, None] - torch.arange(t)
+            for pool, view, reduce, limit in product(pools, ('squeeze', 'reshape'), reductions, (512, 1)):
+                with self.subTest(shape=x.shape, pool=pool.__name__, view=view, op=reduce.__name__, limit=limit):
+                    # Supply the parameterized module to the direct importer in memory.
+                    with patch('opennpu.frontend.importer.load_module', lambda _: Audio()):
+                        self.compare(Audio, x.shape, ('direct', 'onnx', 'onnx18'), sample=x, limit=limit,
+                                     check=lambda a, b: np.testing.assert_allclose(a, b, atol=2e-5, rtol=0))
+
+    def test_audio_projection_order(self):
+        from itertools import product
+        from unittest.mock import patch
+        import torch
+
+        class Reverse(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.fc = torch.nn.Linear(t, t, bias=False)
+                with torch.no_grad():
+                    self.fc.weight.copy_(torch.eye(t).flip(0))
+
+            def forward(self, x):
+                y = torch.nn.functional.avg_pool1d(x, 2)
+                if order == 'early':
+                    return self.fc(y.squeeze(0)).argmax(-1)
+                if order == 'same':
+                    return self.fc(y.reshape(1, c, t)).reshape(c, t).argmax(-1)
+                z = self.fc(y)
+                return (z.squeeze(0) if order == 'late' else z).argmax(-1)
+
+        # Reversing time puts the maximum at t-1. Reversing channels leaves it at zero.
+        for (c, t), order, limit in product(((16, 16), (16, 32), (32, 16)),
+                                            ('early', 'late', 'same', 'direct'), (512, 1)):
+            x = torch.arange(c, dtype=torch.float32)[None, :, None] - torch.arange(2 * t)
+            with self.subTest(shape=x.shape, order=order, limit=limit):
+                with patch('opennpu.frontend.importer.load_module', lambda _: Reverse()):
+                    self.compare(Reverse, x.shape, ('direct', 'onnx', 'onnx18'), sample=x,
+                                 limit=limit, check=np.testing.assert_array_equal)
+
+    def test_audio_direct_consumers(self):
+        from itertools import product
+        from unittest.mock import patch
+        import torch
+
+        class Audio(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                if op == 'linear':
+                    self.head = torch.nn.Linear(t, t, bias=False)
+                    with torch.no_grad():
+                        self.head.weight.copy_(torch.eye(t).flip(0))
+                elif op in ('layernorm', 'rmsnorm'):
+                    norm = torch.nn.LayerNorm if op == 'layernorm' else torch.nn.RMSNorm
+                    self.head = norm(t, eps=1e-5)
+                    with torch.no_grad():
+                        self.head.weight.copy_(1 + torch.arange(t) / 32.)
+                elif op == 'softmax':
+                    self.head = torch.nn.Softmax(dim=-1)
+                elif op == 'time':
+                    self.register_buffer('bias', torch.arange(t, dtype=torch.float32)[None, None, :])
+                elif op == 'channel':
+                    self.register_buffer('bias', torch.arange(c, dtype=torch.float32)[None, :, None])
+
+            def forward(self, x):
+                y = pool(x, 2)
+                if op == 'output':
+                    return y
+                if op in ('time', 'channel'):
+                    return y + self.bias
+                if op == 'rmsnorm' and torch.onnx.is_in_onnx_export():
+                    # Opsets 17 and 18 express RMSNorm using primitive operators.
+                    return y * torch.rsqrt((y * y).mean(-1, keepdim=True) + 1e-5) * self.head.weight
+                return self.head(y)
+
+        pools = (torch.nn.functional.avg_pool1d, torch.nn.functional.max_pool1d)
+        ops = ('linear', 'layernorm', 'rmsnorm', 'softmax', 'time', 'channel', 'output')
+        for (c, t), pool, op, limit in product(((16, 16), (16, 32), (32, 16)), pools, ops, (512, 1)):
+            x = torch.arange(c, dtype=torch.float32)[None, :, None] - torch.arange(2 * t)
+            # Native RMSNorm writes BF16. The other floating-point heads write FP32.
+            tol = 0.004 if op == 'rmsnorm' else 0.
+            atol = 2e-5 if op in ('softmax', 'layernorm', 'rmsnorm') else 0.
+            with self.subTest(shape=x.shape, pool=pool.__name__, op=op, limit=limit):
+                with patch('opennpu.frontend.importer.load_module', lambda _: Audio()):
+                    self.compare(Audio, x.shape, ('direct', 'onnx', 'onnx18'), sample=x, limit=limit,
+                                 single_op=op == 'output',
+                                 check=lambda a, b: np.testing.assert_allclose(a, b, atol=atol, rtol=tol))
+
+    def test_audio_view_before_another_pool(self):
+        import torch
+        x = torch.arange(32, dtype=torch.float32)[None, :, None] - torch.arange(16)
+        for limit in (512, 1):
+            self.compare(regroup_audio, x.shape, ('direct', 'onnx', 'onnx18'), sample=x, limit=limit,
+                         check=np.testing.assert_array_equal)
+
+    def test_numeric_boundaries(self):
+        import torch
+        ties = torch.tensor([[-0., 0., -1., -1., -2., -1., -2., -1.],
+                             [0., -0., -1., -1., -2., -1., -2., -1.]])
+        tiny = torch.tensor([[1.e-37, -1.e-37]]).repeat(2, 8)
+        masked = torch.tensor([[0., 2.e30], [-1.e38, 1.e38], [1.e38, -1.e38],
+                               [-3.e38, 3.e38], [3.e38, -3.e38]]).repeat(1, 8)
+        routes = ('direct', 'onnx', 'onnx18')
+        for fn, x in ((max_index, ties), (min_index, -ties), (floor_values, tiny), (ceil_values, tiny),
+                      (floor_plus_ceil, tiny), (masked_logits, masked)):
+            self.compare(fn, x.shape, routes, sample=x, check=np.testing.assert_array_equal)
+        scores = torch.linspace(-3., 4., 32).reshape(2, 16)
+        self.compare(masked_logits, scores.shape, routes, sample=scores,
+                     check=lambda a, b: np.testing.assert_allclose(a, b, atol=2e-6, rtol=2e-5))
+        tail = torch.arange(17., 33.).reshape(1, -1)
+        self.compare(log_sigmoid, tail.shape, routes, sample=tail,
+                     check=lambda a, b: np.testing.assert_allclose(a, b, atol=1e-20, rtol=2e-5))
+
+        def check_phase(actual, expected):
+            self.assertLessEqual(np.abs(actual).max(), 1.)
+            np.testing.assert_allclose(actual, expected, atol=3e-6, rtol=0)
+
+        angles = torch.linspace(-1000., 1000., 1024).reshape(-1, 16)
+        edge = torch.tensor([1.e8, -1.e8, 100000072., -100000072.]).repeat(1, 4)
+        for fn in (sine, cosine):
+            x = torch.cat((angles, edge))
+            self.compare(fn, x.shape, routes, sample=x, check=check_phase)
+
+    def test_irregular_bins_ceil_edges_and_padded_channels(self):
+        import torch
+        for factory in (irregular_mean, irregular_max):
+            self.compare(factory, (1, 7, 7, 11))
+        negative = -torch.rand(1, 7, 6, 8) - 1
+        self.compare(ceil_pool, negative.shape, ('direct', 'onnx18'), sample=negative)
+        self.compare(padded_norm, (1, 17, 3, 5), ('direct', 'onnx18'))
+
+    def test_projection_padding_does_not_add_heads_or_change_windows(self):
+        import torch
+        for factory, shape, quant, threshold in (
+                (projected_attention, (1, 3, 48), 'w4g32', .25),
+                (window_projection, (1, 4, 8, 16), 'bf16', .025)):
+            with self.subTest(quant=quant), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                torch.manual_seed(0)
+                model = factory().float().eval()
+                x = torch.randn(shape)
+                with torch.no_grad():
+                    target = model(x).numpy()
+                np.save(work / 'input.npy', x.numpy())
+                bundle = work / 'bundle'
+                compile_model(torch=f'{__file__}:{factory.__name__}', input_shape=shape,
+                              inputs=work / 'input.npy', torch_route='direct', quant=quant,
+                              partition='single', out=bundle)
+                self.assertTrue(verify_bundle(bundle, strict=True)['verified'])
+                if os.environ.get('OPENNPU_SIM'):
+                    observed = {}
+                    report = capture({'graph': bundle}, os.environ['OPENNPU_SIM'], observed,
+                                     policy=Reference('cosine', .9999))
+                    self.assertTrue(report['passed'])
+                    actual = observed['graph'][0]
+                    self.assertEqual(actual.shape, target.shape)
+                    self.assertLess(np.linalg.norm(actual - target) / np.linalg.norm(target), threshold)
+                    self.assertGreaterEqual(Reference('cosine').compare(
+                        actual, target, exact=np.array_equal(actual, target))['cosine'], 1 - threshold**2 / 2)
+
+    def test_ordered_outputs_live_across_cuts(self):
+        import torch
+        from opennpu import run_bundle
+        from opennpu.bundle import make_plan
+
+        x = torch.arange(48, dtype=torch.float32).view(3, 16) - 10
+        c = x.flip(1) * .25
+        targets = branch_outputs()(x, c)
+        for route in ('direct', 'onnx'):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                np.savez(work / 'in.npz', cond=c.numpy(), hidden=x.numpy())
+                bundle = work / 'bundle'
+                doc = compile_model(torch=f'{__file__}:branch_outputs', torch_route=route,
+                                    inputs=work / 'in.npz', out=bundle, max_stage_ops=1)
+                self.assertTrue(verify_bundle(bundle, strict=True)['verified'])
+                self.assertEqual(len(doc['output_stages']), len(targets))
+                self.assertEqual(doc['output_stages'][1], doc['output_stages'][3])
+                for invalid in ([], ['unknown'], doc['output_stages'][1:]):
+                    with self.assertRaises(ValueError):
+                        make_plan(bundle, dict(doc, output_stages=invalid))
+                if os.environ.get('OPENNPU_SIM'):
+                    observed = {}
+                    report = capture({'graph': bundle}, os.environ['OPENNPU_SIM'], observed,
+                                     policy=Reference('cosine', .9999))
+                    self.assertTrue(report['passed'])
+                    for y, target in zip(observed['graph'][0], targets, strict=True):
+                        np.testing.assert_array_equal(y, target.numpy())
+                receipt = run_bundle(bundle, input=work / 'in.npz', out_dir=work / 'run')
+                self.assertEqual([entry['stage_id'] for entry in receipt['outputs']], doc['output_stages'])
+                for entry in receipt['outputs']:
+                    self.assertEqual(np.load(work / 'run' / entry['output']).shape, tuple(x.shape))
+
+    def test_modern_cast_like_and_uneven_split(self):
+        import onnx
+        import torch
+        from onnx import TensorProto, helper, numpy_helper
+
+        x = torch.arange(7 * 16, dtype=torch.float32).reshape(7, 16)
+        targets = torch.chunk(x + 2, 3, dim=0)
+        scalar = numpy_helper.from_array(np.array(2, dtype=np.int64), 'two')
+        nodes = [
+            helper.make_node('CastLike', ['two', 'x'], ['bias']),
+            helper.make_node('Add', ['x', 'bias'], ['biased']),
+            helper.make_node('Split', ['biased'], ['a', 'b', 'c'], axis=0, num_outputs=3),
+        ]
+        inputs = [helper.make_tensor_value_info('x', TensorProto.FLOAT, list(x.shape))]
+        outputs = [helper.make_tensor_value_info(name, TensorProto.FLOAT, list(y.shape))
+                   for name, y in zip('abc', targets)]
+        graph = helper.make_graph(nodes, 'cast_and_split', inputs, outputs, [scalar])
+        for version in (18, 19):
+            with self.subTest(opset=version), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', version)])
+                onnx.save(model, work / 'model.onnx')
+                np.save(work / 'x.npy', x.numpy())
+                bundle = work / 'bundle'
+                compile_model(onnx=work / 'model.onnx', inputs=work / 'x.npy', out=bundle)
+                self.assertTrue(verify_bundle(bundle, strict=True)['verified'])
+                if os.environ.get('OPENNPU_SIM'):
+                    observed = {}
+                    report = capture({'graph': bundle}, os.environ['OPENNPU_SIM'], observed,
+                                     policy=Reference('cosine', .9999))
+                    self.assertTrue(report['passed'])
+                    for y, target in zip(observed['graph'][0], targets, strict=True):
+                        np.testing.assert_array_equal(y, target.numpy())
+
+    def test_row_packing_preserves_reduction_boundaries(self):
+        import torch
+        x = torch.arange(64, dtype=torch.float32).reshape(4, 16)
+        for factory in (log_probs, row_sums):
+            self.compare(factory, x.shape, ('direct', 'onnx', 'onnx18'), sample=x)
+
+    def test_spatial_and_audio_cuts(self):
+        for factory, shape, limit in (
+                (decoder_conv, (1, 3, 3, 5), 512), (upsample_blend, (1, 20, 4, 5), 512),
+                (pooled_image, (1, 12, 6, 8), 1), (audio_chain, (1, 20, 17), 1),
+                (spatial_variance, (1, 12, 5, 7), 512)):
+            self.compare(factory, shape, ('direct', 'onnx18'), limit=limit)
+        self.compare(image_log, (1, 20, 4, 5), ('onnx',), limit=1)
+
+    def test_contractions_and_reductions(self):
+        for factory, shape in ((contractions, (1, 2, 16, 20)), (moments, (7, 12)),
+                               (row_deviation, (5, 32)),
+                               (per_head_norm, (1, 4, 7, 32)), (channel_scalar, (7, 16))):
+            self.compare(factory, shape, ('direct', 'onnx18'))
+
+    def test_runtime_math(self):
+        import torch
+        self.compare(positions, (3, 16), ('direct', 'onnx'), scale=64.)
+        x = torch.arange(-16, 16, .5).view(4, 16)
+        self.compare(integer_parts, x.shape, ('direct', 'onnx18'), sample=x)
+
+    def test_dynamic_embedding_is_rejected(self):
+        import torch
+        from opennpu.frontend.torch import import_torch_module
+
+        with self.assertRaisesRegex(Diagnostic, 'static table and token IDs'):
+            import_torch_module(torch.nn.Embedding(17, 16).eval(), (torch.tensor([1, 4]),))
+
+    def test_normalized_projection_preserves_native_precision(self):
+        import torch
+        from opennpu.frontend.canonical import canonicalize_to_graph_ir, evaluate_exact_reference
+        from opennpu.frontend.torch import import_torch_module
+
+        torch.manual_seed(23)
+        x = torch.randn(8, 32)
+        model = torch.nn.Sequential(torch.nn.Linear(32, 32, bias=False), per_head_norm()).eval()
+        graph, inputs = import_torch_module(model, (x,))
+        result = canonicalize_to_graph_ir(graph, inputs, device_keep_matmul_fp32_out=True)
+        projection = next(s for s in result.ref_trace if s['op'] == 'matmul')
+        self.assertTrue(any(s['op'] == 'cast_bf16' and s['src'] == projection['out']
+                            for s in result.ref_trace))
+        np.testing.assert_array_equal(evaluate_exact_reference(result, int8=True),
+                                      evaluate_exact_reference(result))
 
     def test_w4_partial_group(self):
         import torch
@@ -276,9 +961,9 @@ class ModelTests(unittest.TestCase):
             compile_model(torch=f'{__file__}:projection', torch_route='direct',
                           input_shape='17,96', inputs=work / 'x.npy', quant='w4g32', out=bundle)
             self.assertTrue(verify_bundle(bundle, strict=True)['verified'])
-            doc = json.loads((bundle / 'bundle_manifest.json').read_text())
+            doc = json.loads((bundle / 'bundle_manifest.json').read_text(encoding='utf-8'))
             stage = (bundle / doc['stages'][0]).parent
-            stats = json.loads((stage / 'schedule.json').read_text())['matrix']['real_w8a8_int8']
+            stats = json.loads((stage / 'schedule.json').read_text(encoding='utf-8'))['matrix']['real_w8a8_int8']
             self.assertGreater(stats['final_w4_op2_count'], 0)
             self.assertEqual(stats['final_bf16_op2_count'], 0)
             if os.environ.get('OPENNPU_SIM'):
@@ -367,3 +1052,23 @@ class ModelTests(unittest.TestCase):
         self.compare(hard_sigmoid, (4, 64), ('direct', 'onnx'))
         self.compare(hard_mlp, (4, 64), scale=0.25)
         self.compare(squeeze_excite, (1, 32, 4, 4), ('direct', 'onnx'))
+
+    def test_activation_boundaries(self):
+        import torch
+        both = ('direct', 'onnx')
+        self.compare(narrow_activation, (3, 12), both)
+        # A nonzero intercept in a 64-entry table corrupts zero lanes.
+        sample = torch.zeros(1, 64)
+        sample[0, 0] = 1
+        self.compare(mish, sample.shape, both, sample=sample)
+        # Rounding tanh to BF16 first maps the outer pair onto the threshold.
+        sample = torch.tensor([-.5012, -.4995, .4995, .5012] * 4).atanh()[None]
+        self.compare(cutoff, sample.shape, both, sample=sample)
+
+    def test_reductions_and_masked_attention(self):
+        import torch
+        both = ('direct', 'onnx')
+        self.compare(causal, (1, 2, 8, 32), both)
+        self.compare(log_probs, (5, 16), both, scale=100)
+        sample = torch.tensor([[2., -3., 4., -3., 1., 0., -1., 7.], [2.] * 8])
+        self.compare(minimum_index, sample.shape, both, sample=sample)

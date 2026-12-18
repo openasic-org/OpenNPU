@@ -55,6 +55,35 @@ class CompilerSemanticsTests(unittest.TestCase):
         self.assertIn("Conv", text)
         self.assertIn("Softmax", text)
 
+    def test_legacy_stage_paths_on_windows(self) -> None:
+        from pathlib import PureWindowsPath
+        from unittest.mock import patch
+        from opennpu import manifest
+        from opennpu.board.portable_models import PORTABLE_SHA256
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(manifest, 'Path', PureWindowsPath):
+            root = Path(tmp)
+            stage = root / 'stages/main'
+            stage.mkdir(parents=True)
+            for name in ('task.json', 'image.bin'):
+                shutil.copyfile(OFFLINE_DEMO / 'stages/stage_000' / name, stage / name)
+            image_sha = manifest.digest(stage / 'image.bin')
+            profile = stage.parent / 'BUNDLE_INTEGRITY_MANIFEST.json'
+            profile.write_text(json.dumps({
+                'stages': {'main/task.json': {'task_sha256': manifest.digest(stage / 'task.json'),
+                                              'image_sha256': image_sha}},
+                'reference_files_sha256': {},
+            }), encoding='utf-8')
+            model = next(iter(PORTABLE_SHA256))
+            doc = dict(schema=manifest.SCHEMA, target='opennpu_v1', model=model, stages=['stages/main/task.json'])
+            (root / manifest.MANIFEST).write_text(json.dumps(doc), encoding='utf-8')
+            sums = ''.join(f'{manifest.digest(p)}  {rel}\n' for rel, p in manifest.files(root))
+            (root / 'SHA256SUMS').write_text(sums, encoding='utf-8')
+            with patch.dict(PORTABLE_SHA256, {model: manifest.digest(profile)}):
+                verified, pinned = manifest.verify(root)
+            self.assertEqual(verified, doc)
+            self.assertEqual(pinned['stages/main/image.bin'], image_sha)
+
     def test_tampered_stage_image_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             copy_dir = Path(tmp) / "tampered_demo"

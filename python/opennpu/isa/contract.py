@@ -1,7 +1,7 @@
 """Authoritative Full-Chip ISA Contract for OpenNPU-Next (`hardware/v9`).
 
 Single source of truth shared by:
-  - Compiler (`compiler/n1/matrix_compiler.py`, `base_engine_scheduler.py`, `cli.py`)
+  - Compiler (`opennpu/lowering/compiler.py`, `opennpu/scheduler/engine_scheduler.py`, `cli.py`)
   - Non-circular dual verification referee & Day-0 Golden Stimulus Generator
   - `@s3-timing` Wave 4B `hardware/v9` full-chip RTL integration
 

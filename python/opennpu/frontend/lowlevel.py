@@ -35,7 +35,7 @@ import numpy as np
 from opennpu.ir.bf16_striped_numpy import fp32_binary_bits, striped_matmul
 from opennpu.scheduler.engine_graph import CAPACITY, Engine, Span, TileCommand
 from opennpu.lowering.conv import geometry as conv_geometry
-from opennpu.ir.graph_ir import ELEMENT_BYTES, Tensor
+from opennpu.ir.graph_ir import ELEMENT_BYTES, Tensor, UnsupportedGraph
 from opennpu.ir.storage import DDRValue, GraphStorage
 from opennpu.lowering.grouped_attention import QuerySlot, ScoreBias, ScoreScale, attention_stripe
 from opennpu.isa.commands import (
@@ -224,6 +224,28 @@ def _build_v10_vstream_max_imem(kind: str) -> tuple[tuple[int, ...], dict[str, A
     return words, val
 
 
+def _depthwise_pair_imem(channels: int, cols: int) -> tuple[int, ...]:
+    """Seed a short row of accumulators from adjacent BF16 taps without a scratch spill."""
+    from opennpu.lowering.vpu_microcode import VPUHardwareAssembler, schedule_vpu_2wide_dual_issue
+    a = VPUHardwareAssembler()
+    width, vectors = channels // 8, cols // 8
+    for i in range(2 * width):
+        a.vld(8 + i, 2, bf16=True)
+    a.loop_begin(0, 1)
+    for i in range(vectors):
+        a.vld(i, 0, bf16=True)
+        a.vld(4 + i, 1, bf16=True)
+    for i in range(vectors):
+        a.vmul(i, i, 8 + i % width)
+    for i in range(vectors):
+        a.vfma(i, 4 + i, 8 + width + i % width, i)
+    for i in range(vectors):
+        a.vst(3, i)
+    a.loop_end(0)
+    a.halt()
+    return schedule_vpu_2wide_dual_issue(a.code, any2_pipes=False)[0]
+
+
 def lower_depthwise_conv_comp(
     op: DepthwiseConvOp,
     *,
@@ -298,7 +320,7 @@ def lower_depthwise_conv_comp(
     def _halo_geom(tile_w: int) -> tuple[int, int, int, int, int, bool, int]:
         scols = tile_w * c
         s_out_rb = 4 * scols
-        wt_s = 0 if is_maxpool else align(2 * scols, 64)
+        wt_s = 0 if is_maxpool else align(2 * (c if planes > 1 else scols), 64)
         all_w = 0 if is_maxpool else num_taps * wt_s
         b_sram = 0 if bias_u32 is None else align(s_out_rb, 64)
         can_mac = (
@@ -318,11 +340,26 @@ def lower_depthwise_conv_comp(
             nb = 3 if (num_taps > 1) else (2 if bias_u32 is not None else 1)
         return scols, s_out_rb, wt_s, all_w, b_sram, can_mac, nb
 
-    def _halo_sram_bytes(slab_oh: int, all_w: int, b_sram: int, s_out_rb: int, nb: int) -> int:
+    def _halo_sram_bytes(slab_oh: int, all_w: int, b_sram: int, s_out_rb: int, nb: int, pitch: int = 0) -> int:
         slab_ih_pad = (slab_oh - 1) * sh + (kh - 1) * dh + 1
-        x_sz = align(slab_ih_pad * in_row_bytes, 64)
         buf_sz = align(slab_oh * s_out_rb, 64)
+        x_sz = align(slab_ih_pad * (pitch or in_row_bytes * planes), 64)
         return x_sz + all_w + b_sram + nb * buf_sz
+
+    # One dense plane per horizontal shift makes every vertical tap a
+    # contiguous VSTREAM. Amortize the extra loads over several taps and
+    # require enough space for at least half the output in each X bank.
+    planes = 1
+    if (hw_profile == 'opennpu_v1' and not is_maxpool and sh == sw == 1
+            and ow_tile == ow and oh >= 8 and kh >= 3 and kw > 1
+            and x_val.pitch == 2 * c and ow * c <= 4096
+            and not np.any((w_u16 & 0x7f80) == 0x7f80)):
+        _, rb, _, weights, bias, _, buffers = _halo_geom(ow)
+        pitch = ow * 2 * c
+        if _halo_sram_bytes((oh + 1) // 2, weights, bias, rb, buffers, kw * pitch) <= CAPACITY['X0']:
+            planes = kw
+            w_pad = ow
+            a_stride = in_row_bytes = pitch
 
     strip_cols, strip_out_rb, w_tap_stride, all_w_bytes, bias_sram_bytes, can_v7_mac_halo, num_acc_bufs = _halo_geom(ow_tile)
     while has_matrix_engine and ow_tile > 1 and _halo_sram_bytes(1, all_w_bytes, bias_sram_bytes, strip_out_rb, num_acc_bufs) > CAPACITY['X0']:
@@ -343,22 +380,38 @@ def lower_depthwise_conv_comp(
         max_slab_oh = oh
         while max_slab_oh > 1 and _halo_sram_bytes(max_slab_oh, all_w_bytes, bias_sram_bytes, strip_out_rb, num_acc_bufs) > CAPACITY['X0']:
             max_slab_oh -= 1
-        # Split into >=2 slabs when oh >= 2 to unlock X0/X1 double-buffered comp_dma overlap!
-        if overlap and oh >= 2:
+        # Keep a fitting convolution together to avoid reloading taps and halo rows.
+        if overlap and oh >= 2 and (is_maxpool or oh > max_slab_oh):
             slab_oh = min(max_slab_oh, (oh + 1) // 2)
         else:
             slab_oh = max_slab_oh
 
+        # Two X windows and both weights fit in the VRF. For wider
+        # rows the streams amortize their startup and drain faster.
+        pair = (hw_profile == 'opennpu_v1' and not is_maxpool and planes == 1
+                and kw >= 2 and ow_tile == ow and ow >= 2
+                and strip_cols <= 4 * 8 and a_stride <= 65535)
+        if pair:
+            from opennpu.isa.contract import (
+                OP21_AUX_DTYPE_META_VALID, OP21_AUX_IN1_BF16, OP21_AUX_IN2_BF16,
+                make_op20_command, make_op21_command,
+            )
+            code = _depthwise_pair_imem(c, strip_cols)
+            raw = struct.pack(f'<{len(code)}Q', *code)
+            program = storage.place(raw.ljust(align(len(raw), 16), b'\0'))
+            key = int.from_bytes(hashlib.sha256(raw).digest()[:4], 'little') or 1
         w_ddr = 0
         w_rep_len = 0
         if not is_maxpool:
             assert w_u16 is not None
             w_rep_buf = bytearray()
             for t_idx in range(num_taps):
-                rep = np.tile(w_u16[t_idx], ow_tile).tobytes()
+                rep = np.tile(w_u16[t_idx], 1 if planes > 1 else ow_tile).tobytes()
                 w_rep_buf.extend(rep)
                 if w_tap_stride > len(rep):
                     w_rep_buf.extend(bytes(w_tap_stride - len(rep)))
+            if pair:
+                w_rep_buf[:4 * c] = w_u16[:2].tobytes()
             w_rep_len = len(w_rep_buf)
             w_ddr = storage.place(bytes(w_rep_buf))
 
@@ -371,7 +424,7 @@ def lower_depthwise_conv_comp(
         slabs = [(oy0, min(slab_oh, oh - oy0)) for oy0 in range(0, oh, slab_oh)]
         col_strips = [(ox0, min(ow_tile, ow - ox0)) for ox0 in range(0, ow, ow_tile)]
         max_x_pad_bytes = max(
-            align(((cnt - 1) * sh + (kh - 1) * dh + 1) * in_row_bytes, 64)
+            align(((cnt - 1) * sh + (kh - 1) * dh + 1) * in_row_bytes * planes, 64)
             for _, cnt in slabs
         )
         # Pad fill buffer: `0.0` for conv, `-FLT_MAX` (`0xFF7F` finite BF16) for maxpool!
@@ -407,12 +460,25 @@ def lower_depthwise_conv_comp(
             iy_min = oy0 * sh - pt
             iy_max = (oy0 + cnt - 1) * sh + (kh - 1) * dh - pt
             slab_ih_pad = iy_max - iy_min + 1
-            x_sz = align(slab_ih_pad * in_row_bytes, 64)
+            x_sz = align(slab_ih_pad * in_row_bytes * planes, 64)
             needs_zero = (iy_min < 0) or (iy_max >= ih) or (pl > 0) or (pr > 0)
             v0 = max(0, iy_min)
             v1 = min(ih, iy_max + 1)
-            if needs_zero:
-                if pl == 0 and pr == 0 and v1 > v0 and (in_row_bytes == 2 * iw * c) and (in_row_bytes % 16 == 0):
+            if planes > 1 and v1 > v0:
+                # Only the borders are missing. Clear top/bottom across
+                # all planes, then the two gutters of each shifted view.
+                for start, end in ((iy_min, v0), (v1, iy_max + 1)):
+                    if start < end:
+                        size = (end - start) * in_row_bytes
+                        commands.append(dma_rows(
+                            f'{st}.pad{start}', group=g, ddr=pad_fill_ddr,
+                            sram=x_pad_off + (start - iy_min) * in_row_bytes,
+                            rows=planes, row_bytes=size, sram_pitch=slab_ih_pad * in_row_bytes,
+                            ddr_pitch=size,
+                        ))
+            elif needs_zero or planes > 1:
+                if (planes == 1 and pl == pr == 0 and v1 > v0
+                        and in_row_bytes == 2 * iw * c and in_row_bytes % 16 == 0):
                     top_z = v0 - iy_min
                     bot_z = (iy_max + 1) - v1
                     if top_z > 0:
@@ -426,7 +492,28 @@ def lower_depthwise_conv_comp(
                         ))
                 else:
                     commands.append(dma_transfer(f'{st}.zero', group=g, sram=x_pad_off, ddr=pad_fill_ddr, size=x_sz))
-            if v1 > v0:
+            if planes > 1 and v1 > v0:
+                for kx in range(kw):
+                    dx = kx * dw - pl
+                    first, last = min(ow, max(0, -dx)), max(0, min(ow, iw - dx))
+                    base = x_pad_off + (kx * slab_ih_pad + v0 - iy_min) * in_row_bytes
+                    for start, end in ((0, first), (last, ow)):
+                        if start < end:
+                            size = (end - start) * 2 * c
+                            commands.append(dma_rows(
+                                f'{st}.pad{kx}.{start}', group=g, ddr=pad_fill_ddr,
+                                sram=base + start * 2 * c, rows=v1 - v0, row_bytes=size,
+                                sram_pitch=in_row_bytes, ddr_pitch=size,
+                            ))
+                    if first < last:
+                        commands.append(dma_rows(
+                            f'{st}.xload{kx}', group=g,
+                            sram=base + first * 2 * c,
+                            ddr=x_val.address + (v0 * iw + first + dx) * 2 * c,
+                            rows=v1 - v0, row_bytes=(last - first) * 2 * c,
+                            sram_pitch=in_row_bytes, ddr_pitch=2 * iw * c,
+                        ))
+            elif v1 > v0:
                 valid_rows = v1 - v0
                 sram_dst = x_pad_off + (v0 - iy_min) * in_row_bytes + pl * 2 * c
                 ddr_src = x_val.address + v0 * (2 * iw * c)
@@ -515,24 +602,58 @@ def lower_depthwise_conv_comp(
                                 ))
                                 cur_acc, nxt_acc = nxt_acc, cur_acc
                 else:
+                    # On a dense plane each pixel is a row. The VSTREAM row
+                    # buffer wraps at C, so a single weight vector suffices.
+                    pixels, ncols = (ow, c) if planes > 1 else (1, cur_cols)
+                    step = 2 * c if planes > 1 else a_stride
+                    if pair:
+                        load = f'{cst}.pair_load'
+                        commands.append(make_op20_command(
+                            load, ddr_src_byte=program, imem_dst_word=0, num_words=len(code),
+                            kernel_hash32=key, hp4_burst=True, invalidate_tag=False,
+                        ))
+                        size = (cnt - 1) * a_stride + 2 * cur_cols
+                        commands.append(make_op21_command(
+                            f'{cst}.pair', x_group=g, start_pc=0, imem_words=len(code), kernel_hash32=key,
+                            rows=cnt, cols=cur_cols, in_row_stride_bytes=a_stride, out_row_stride_bytes=cur_out_rb,
+                            reads=(Span(g, x_pad_off, x_pad_off + size),
+                                   Span(g, x_pad_off + dw * 2 * c, x_pad_off + dw * 2 * c + size),
+                                   Span(g, w_off, w_off + 2 * cur_cols)),
+                            writes=(Span(g, cur_acc, cur_acc + cnt * cur_out_rb),),
+                            bf16_in=True, bf16_out=False, use_inst_dtype=True, in2_broadcast_row=True,
+                            aux_meta=OP21_AUX_DTYPE_META_VALID | OP21_AUX_IN1_BF16 | OP21_AUX_IN2_BF16,
+                            after=(load,),
+                        ))
                     for ky in range(kh):
                         for kx in range(kw):
                             t_idx = ky * kw + kx
-                            tap_a = x_pad_off + (ky * dh * w_pad + ox0 * sw + kx * dw) * 2 * c
+                            if pair and t_idx < 2:
+                                continue
+                            shift = kx * slab_ih_pad * ow if planes > 1 else kx * dw
+                            tap_a = x_pad_off + (ky * dh * w_pad + ox0 * sw + shift) * 2 * c
                             tap_w = w_off + t_idx * w_tap_stride
                             if t_idx == 0:
                                 commands.append(broadcast_bias(
-                                    f'{cst}.t{t_idx}.mul', group=g, rows=cnt, columns=cur_cols,
+                                    f'{cst}.t{t_idx}.mul', group=g, rows=cnt * pixels, columns=ncols,
                                     a=tap_a, bias=tap_w, c=cur_acc,
-                                    a_stride=a_stride, b_stride=0, c_stride=cur_out_rb,
+                                    a_stride=step, b_stride=0, c_stride=4 * ncols,
                                     bf16=False, multiply=True, a_bf16=True, b_bf16=True,
                                 ))
                             elif use_v7_mac:
+                                # Clip pairs together. After two ping-pong writes
+                                # the untouched rows are still in the right buffer.
+                                lo, hi = 0, cnt
+                                first_tap = (t_idx - 1) | 1
+                                if planes > 1 and first_tap + 1 < num_taps:
+                                    lo = max(0, -iy_min - (first_tap + 1) // kw * dh)
+                                    hi = min(cnt, ih - iy_min - first_tap // kw * dh)
+                                    if lo >= hi:
+                                        continue
+                                offset = lo * cur_out_rb
                                 commands.append(rev7_fused_affine(
-                                    f'{cst}.t{t_idx}.mac', group=g, rows=cnt, columns=cur_cols,
-                                    a=tap_a, b=tap_w, acc=cur_acc, c=nxt_acc,
-                                    a_stride=a_stride, c_stride=cur_out_rb,
-                                    acc_stride=cur_out_rb,
+                                    f'{cst}.t{t_idx}.mac', group=g, rows=(hi - lo) * pixels, columns=ncols,
+                                    a=tap_a + lo * a_stride, b=tap_w, acc=cur_acc + offset, c=nxt_acc + offset,
+                                    a_stride=step, c_stride=4 * ncols, acc_stride=4 * ncols,
                                     a_bf16=True, b_bf16=True, acc_bf16=False, c_bf16=False,
                                     allow_v9_large=has_matrix_engine,
                                 ))
@@ -1031,8 +1152,11 @@ def lower_dynamic_matmul(
     max_stripe = max(8, (max_stripe // 8) * 8)
     if max_stripe * (a_stride + c_stride) > CAPACITY['X0']:
         raise ValueError('DynamicMatMulOp 8-row stripe exceeds X0 capacity')
-    stripe_rows = min(64, max_stripe, align((m + 1) // 2, 8)) if (overlap and m > 8) else min(m_pad, max_stripe)
-    stripe_rows = max(8, (stripe_rows // 8) * 8)
+    # Preserve a contiguous result for short products. Transposed B
+    # benefits from overlapping the pack and the two X-bank stripes.
+    stripe_rows = max_stripe
+    if overlap and (m > 32 or op.transpose_b):
+        stripe_rows = min(64, max_stripe, align((m + 1) // 2, 8))
     c_off = align(stripe_rows * a_stride, 64)
 
     # Zero buffer for padding A/B tails and optional transpose_a scratch clear
@@ -5118,7 +5242,14 @@ def lower_v8_window_conv2d(
 
         if k_phys > k_raw or tile_rows < m_pe:
             assert zero_ddr is not None
-            commands.append(dma_transfer(f'{st}.zpad', group=g, sram=0, ddr=zero_ddr, size=m_pe * 2 * k_phys))
+            # The window writes all live K elements. Clear only the gaps
+            # unless the PE also reads padded rows.
+            if tile_rows == m_pe:
+                gap = 2 * (k_phys - k_raw)
+                commands.append(dma_rows(f'{st}.zpad', group=g, sram=2 * k_raw, ddr=zero_ddr,
+                                         rows=m_pe, row_bytes=gap, sram_pitch=2 * k_phys, ddr_pitch=gap))
+            else:
+                commands.append(dma_transfer(f'{st}.zpad', group=g, sram=0, ddr=zero_ddr, size=m_pe * 2 * k_phys))
 
         if has_pad:
             iy_min = max(0, oy0 * sh - pt)
@@ -5193,17 +5324,16 @@ def lower_v8_window_conv2d(
     )
 
 
-# ==============================================================================
-# 14. Wave 12A: Programmable `hardware/v10` VSTREAM 1D Unary Op (`OP20 + OP21`)
-#     Covers ReLU, LeakyReLU, Clamp, Exp, Softplus, HardSwish, Mish at II=1
-#     (ready to switch to 1-pass II=1 programmable PWL LUT on `packed`!)
-# ==============================================================================
+_ROW_REDUCTIONS = ('log_softmax', 'row_sum')
+UNARY_MATH_MODES = ('abs', 'sqrt', 'square', 'reciprocal', 'erf', 'log', 'tanh', *_ROW_REDUCTIONS)
+
+
 @dataclass(frozen=True)
 class VpuUnaryOp:
-    """Programmable `hardware/v10` VPU 1D unary operator lowered directly to `VSTREAM II=1` `OP20+OP21`."""
+    """Elementwise operation or independent row reduction on the streaming VPU."""
     inputs: tuple[str, ...]
     output: Tensor
-    mode: str  # 'relu' | 'leaky_relu' | 'clamp' | 'exp' | 'softplus' | 'hardsigmoid' | 'hardswish' | 'mish'
+    mode: str
     alpha: float = 0.01
     lo: float | None = None
     hi: float | None = None
@@ -5214,6 +5344,11 @@ class VpuUnaryOp:
 
 def unary_math(x, mode):
     import math
+    if mode == 'row_sum':
+        return np.broadcast_to(x.sum(axis=-1, keepdims=True), x.shape).copy()
+    if mode == 'log_softmax':
+        shifted = x - x.max(axis=-1, keepdims=True)
+        return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
     if mode == 'erf':
         return np.vectorize(math.erf, otypes=[np.float32])(x)
     with np.errstate(divide='ignore', invalid='ignore'):
@@ -5249,7 +5384,7 @@ def eval_vpu_unary(
             y = np.minimum(y, np.float32(hi))
     elif mode == 'exp':
         y = np.exp(np.clip(x, -80.0, 80.0)).astype(np.float32)
-    elif mode in ('abs', 'sqrt', 'square', 'reciprocal', 'erf'):
+    elif mode in UNARY_MATH_MODES:
         y = unary_math(x, mode)
     elif mode == 'rsqrt':
         # Signed-zero preserving IEEE-754 domain matching `device_vpu_sfu8_bram.sv:195-199,360-363`
@@ -5306,17 +5441,21 @@ def build_v10_vstream_unary_imem(
         VCHAIN_A_BYPASS,
         VCHAIN_A_MUL,
         VCHAIN_A_SFU,
+        VCHAIN_A_SUB,
         VCHAIN_B_ADD_S2,
         VCHAIN_B_BYPASS,
         VCHAIN_B_FMA_S1_S2,
         VCHAIN_B_MUL_S1,
         VCHAIN_B_MUL_S2,
+        VCHAIN_B_SFU,
         VCHAIN_C_BYPASS,
         VCHAIN_C_MAX_S2,
         VCHAIN_C_MIN_S2,
         VCHAIN_RB_AFTER_A,
         VCHAIN_RB_AFTER_C,
         VCHAIN_RB_NONE,
+        VCHAIN_RED_MAX,
+        VCHAIN_RED_SUM,
         VCHAIN_S0_RB,
         VCHAIN_S0_VLD0,
         VCHAIN_S0_VLD0_BF16,
@@ -5383,6 +5522,51 @@ def build_v10_vstream_unary_imem(
             s0_src=s0_in, s1_src=VCHAIN_S1_NONE, s2_src=VCHAIN_S2_SRF,
             sink_vst=vst_out,
         )
+        a.loop_begin(0, 1)
+        a.vchain_run(agu_dst=3, src0=0, src2=2)
+        a.loop_end(0)
+    elif mode == 'row_sum':
+        # Broadcast the scalar into the row. Subsequent column-scalar ops read lane zero.
+        a.smovi(2, 0.)
+        a.loop_begin(0, 1)
+        a.vred_clr(True, False)
+        a.vchain_cfg(s0_src=s0_in, tap_red=VCHAIN_RED_SUM, tap_rb=VCHAIN_RB_AFTER_A)
+        a.vchain_run(agu_dst=3, src0=0)
+        a.vred_get_sum(3)
+        a.vchain_cfg(stage_a=VCHAIN_A_MUL, stage_b=VCHAIN_B_ADD_S2, s0_src=VCHAIN_S0_RB,
+                     s1_src=VCHAIN_S1_SRF, s2_src=VCHAIN_S2_SRF, sink_vst=vst_out)
+        a.vchain_run(agu_dst=3, src0=0, src1=2, src2=3)
+        a.loop_end(0)
+    elif mode == 'log_softmax':
+        # Retain x-max at the stage A tap while reducing exp(x-max) after B.
+        a.smovi(2, math.log(2.0))
+        a.loop_begin(0, 1)
+        a.vred_clr(True, True)
+        a.vchain_cfg(stage_a=VCHAIN_A_BYPASS, s0_src=s0_in,
+                     tap_red=VCHAIN_RED_MAX, tap_rb=VCHAIN_RB_AFTER_A)
+        a.vchain_run(agu_dst=3, src0=0)
+        a.vred_get_max(4)
+        a.vred_clr(True, False)
+        a.vchain_cfg(stage_a=VCHAIN_A_SUB, stage_b=VCHAIN_B_SFU,
+                     s0_src=VCHAIN_S0_RB, s1_src=VCHAIN_S1_SRF, sfu_act_subop=VPU_HW_SFU_EXP,
+                     tap_red=VCHAIN_RED_SUM, tap_rb=VCHAIN_RB_AFTER_A)
+        a.vchain_run(agu_dst=3, src0=0, src1=4)
+        a.vred_get_sum(5)
+        a.ssfu(6, 5, VPU_HW_SFU_LOG2)
+        a.smul(7, 6, 2)
+        a.vchain_cfg(stage_a=VCHAIN_A_SUB, s0_src=VCHAIN_S0_RB, s1_src=VCHAIN_S1_SRF,
+                     sink_vst=vst_out)
+        a.vchain_run(agu_dst=3, src0=0, src1=7)
+        a.loop_end(0)
+    elif mode == 'tanh':
+        a.vchain_cfg(stage_a=VCHAIN_A_ACT, s0_src=s0_in, sfu_act_subop=VPU_HW_ACT_TANH, sink_vst=vst_out)
+        a.loop_begin(0, 1)
+        a.vchain_run(agu_dst=3, src0=0)
+        a.loop_end(0)
+    elif mode == 'log':
+        a.smovi(2, math.log(2.0))
+        a.vchain_cfg(stage_a=VCHAIN_A_SFU, stage_b=VCHAIN_B_MUL_S2, s0_src=s0_in,
+                     s2_src=VCHAIN_S2_SRF, sfu_act_subop=VPU_HW_SFU_LOG2, sink_vst=vst_out)
         a.loop_begin(0, 1)
         a.vchain_run(agu_dst=3, src0=0, src2=2)
         a.loop_end(0)
@@ -5604,21 +5788,25 @@ def lower_vpu_unary(
     page_limit: int = 256,
     overlap: bool = True,
     use_pwl64: bool = True,
+    producer_page: tuple[TileCommand, ...] = (),
 ) -> tuple[tuple[tuple[TileCommand, ...], ...], DDRValue, dict[str, Any]]:
-    """Lower `VpuUnaryOp` directly to `VSTREAM II=1` `OP20 + OP21` (with `packed` single-pass
-    64-entry programmable PWL LUT when supported!) across double-buffered `X0/X1`."""
+    """Tile a unary kernel across X0/X1, keeping each reduction in a single VSTREAM row."""
     import hashlib
     import struct
     from opennpu.isa.contract import make_op20_command, make_op21_command
     from opennpu.lowering.vpu_microcode import PWL64_UNARY_PROFILES, compile_pwl64_table
 
     rows, cols = op.output.shape
+    reduction = op.mode in _ROW_REDUCTIONS
+    if reduction and cols > 4096:
+        raise UnsupportedGraph(f'{op.mode} requires at most 4096 columns per row')
     in_elem_b = 2 if op.bf16_in else 4
     out_elem_b = 2 if op.bf16_out else 4
     out_row_b = align(cols * out_elem_b, 16)
     # With dimension override, VLD masks the table loads at cfg_cols too.
     # Every one of the 64 entries must be readable before launching ACT.
-    is_pwl = bool(use_pwl64 and cols >= 64 and op.mode in PWL64_UNARY_PROFILES)
+    # The Mish table has a nonzero intercept at x=0. Preserve exact zeros.
+    is_pwl = bool(use_pwl64 and cols >= 64 and op.mode != 'mish' and op.mode in PWL64_UNARY_PROFILES)
     # Split long rows into independent vector strips. Preserve the DDR
     # pitches of the original tensor, including the final partial strip.
     strip = min(cols, 4096) if not is_pwl else cols
@@ -5648,6 +5836,14 @@ def lower_vpu_unary(
     strip_in = align(strip * in_elem_b, 16)
     strip_out = align(strip * out_elem_b, 16)
     tile_rows = min(rows, cap // (strip_in + strip_out))
+    # Match a producer's full-row stores so SRAM promotion can forward each tile.
+    if strip == cols and src_val.pitch == strip_in:
+        for cmd in producer_page:
+            if len(cmd.payload) == 5 and cmd.payload[0] == 5 and cmd.payload[2] == src_val.address:
+                count, tail = divmod(cmd.payload[4], strip_in)
+                if not tail and count * 2 >= rows:
+                    tile_rows = min(tile_rows, count)
+                break
     while tile_rows > 1 and align(tile_rows * strip_in, 64) + align(tile_rows * strip_out, 64) > cap:
         tile_rows -= 1
     if tile_rows < 1:
@@ -5692,12 +5888,18 @@ def lower_vpu_unary(
             (Span(grp, in_off, in_off + in_sz), Span(grp, 0, 256))
             if is_pwl else (Span(grp, in_off, in_off + in_sz),)
         )
+        # Only aligned elementwise rows can share a VSTREAM row.
+        pack = 1
+        if width % 8 == 0 and not is_pwl and not reduction:
+            pack = min(rc, 4096 // width)
+            while rc % pack:
+                pack -= 1
         commands.append(make_op21_command(
             f'{tag}.vpu', x_group=grp, start_pc=0, imem_words=len(words),
-            kernel_hash32=k_hash32, rows=rc, cols=width,
+            kernel_hash32=k_hash32, rows=rc // pack, cols=width * pack,
             reads=reads_op21,
             writes=(Span(grp, out_off, out_off + out_sz),),
-            in_row_stride_bytes=rb_in, out_row_stride_bytes=rb_out,
+            in_row_stride_bytes=rb_in * pack, out_row_stride_bytes=rb_out * pack,
             bf16_in=op.bf16_in, bf16_out=op.bf16_out,
             in1_broadcast_row=is_pwl, use_inst_dtype=is_pwl,
             kernel_kind='ACT' if is_pwl else 'CUSTOM', aux_meta=(1 << 26) | (1 << 27),

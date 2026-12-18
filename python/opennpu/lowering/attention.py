@@ -103,9 +103,9 @@ def _compile_head(head, *, q, k, v, mask, context_pitch, observe, overlap,
     # for shifts 1..4. Additive bias still requires the separate FP32 multiply.
     scale_shift = next((shift for shift in range(1, 5)
                         if scale_word == (127-shift) << 23), 0)
-    # Keep unmeasured 65..128 rows on their original schedule too.
+    # Short masked rows can use the register-resident fused mask/scale kernel.
     if (not exact_softmax_scale or head.softmax_profile != TREE_SOFTMAX
-            or n <= 128 or observe or bias is not None):
+            or (mask is not None and n <= 128) or observe or bias is not None):
         scale_shift = 0
     rope = head.rope
     if isinstance(rope, AxialRoPE):
@@ -125,10 +125,9 @@ def _compile_head(head, *, q, k, v, mask, context_pitch, observe, overlap,
     cols, reduction, mask_pitch = align(n,16), align(n,32), align(n,16)
     if type(page_limit) is not int or not 1 <= page_limit <= 256:
         raise ValueError('Expected 1..256 grouped records per page')
-    # Half the queries exposes two independent engine windows. Cap large
-    # tiles to keep the first stripe latency bounded; enforce byte capacity
-    # on the actual aligned scratch layout, including mask and score scaling.
-    row_limit = min(64, align((m+1)//2,8))
+    # Keep up to two 16-row PE tiles together. Split longer queries to
+    # overlap the next load with the current stripe.
+    row_limit = align(m, 8) if m <= 32 else min(64, max(32, (m // 32) * 16))
     def slots(height):
         bump, offsets = 0, {}
         for name,size in (('q',2*height*qk),('scores',4*height*cols),

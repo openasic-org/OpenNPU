@@ -8,25 +8,25 @@
   "evidence_tier": "Tier-4",
   "single_bitstream_general": false,
   "model_families_supported": 1,
-  "workload": "TinyLlama-1.1B Decode (Paper Reference)",
-  "family": "LLM W4",
+  "workload": "TinyLlama-1.1B greedy decode (step 256)",
+  "family": "LLM INT8",
   "precision": "INT8",
   "scope_type": "published_literature",
-  "clock_mhz": 200.0,
-  "throughput_value": 1.5,
+  "clock_mhz": 205.0,
+  "throughput_value": 1.328,
   "throughput_unit": "tok/s",
-  "latency_ms": 666.67,
-  "board_power_w": 15.0,
+  "latency_ms": 753.01,
+  "board_power_w": 4.56,
   "resources": {
-    "lut": 146000,
-    "bram36": 448,
-    "dsp": 1094
+    "lut": 163681,
+    "bram36": 223,
+    "dsp": 528
   },
   "receipt_path": null,
   "receipt_sha256": null,
   "receipt_recompute": null,
-  "source_url": null,
+  "source_url": "https://arxiv.org/html/2409.11424v1",
   "repro_command": null,
-  "citation": "Xu et al., LlamaF: An Efficient Llama2 Architecture Accelerator on Embedded FPGAs (arXiv:2409.11424)",
-  "notes": "Published Tier-4 literature anchor on ZCU102 (LLM-specialized bitstream, different model size & INT8 precision)."
+  "citation": "Xu et al., LlamaF, arXiv:2409.11424v1, §V-A (205 MHz), Tables III and VI.",
+  "notes": "Table III gives 59.72% LUT, 24.45% BRAM and 20.95% DSP. Counts are rounded estimates from XCZU9EG totals. Table VI reports 1.328 tok/s and 0.291 tok/s/W at step 256, implying about 4.56 W and 753.01 ms/token. Includes PS execution and sampling. Compare separately from kernel projections."
 }

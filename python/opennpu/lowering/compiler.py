@@ -286,6 +286,7 @@ def build_v10_vstream_kernel_imem(
     max_imem_words: int = 256,
     r6_vpu: bool | None = None,
     ln_real_gb_range_proved: bool = False,
+    quant_scale_bits: int | None = None,
 ) -> tuple[tuple[int, ...], dict[str, Any]] | None:
     """Wave 11A/11B (`hardware/v10`): Assemble a shape-independent `VSTREAM` `II=1` hardware
     vector-chaining kernel (`OP_VCHAIN_CFG 6'd30` + `OP_VCHAIN_RUN 6'd31`).
@@ -296,6 +297,12 @@ def build_v10_vstream_kernel_imem(
       - `stage_a=11` (`ROPE_FUSED`): 1-pass `II=2` adjacent-pair RoPE;
       - `VCHAIN_C_MAX/MIN`: `II=1` mixed-INT8->BF16 saturation (`[-16, +16]`) via RowBuf for `cols <= 4096`.
     """
+    if quant_scale_bits is not None and not (
+        kernel_kind == 'LAYERNORM' and submode == 3 and rows is not None and rows >= 2
+        and cols is not None and 0 < cols <= 2048 and cols % 16 == 0 and not bf16_out
+        and 0 < quant_scale_bits < 0x7f800000
+    ):
+        raise ValueError('Invalid direct LayerNorm quantization configuration')
     do_sanitize = bool(sanitize_bf16_out and bf16_out)
     use_r6 = _default_r6_vpu() if r6_vpu is None else bool(r6_vpu)
     if do_sanitize and cols is not None and cols > 4096:
@@ -329,6 +336,13 @@ def build_v10_vstream_kernel_imem(
 
     a = VPUHardwareAssembler()
     has_2wide_mix = False
+    # Unmasked, full-vector rows can use the register-resident softmax
+    # reduction below without the extra pre-op or three VSTREAM drains.
+    short_softmax = (
+        kernel_kind == 'SOFTMAX' and not has_mask and not do_sanitize
+        and rows is not None and rows >= 4 and max_imem_words >= 128
+        and cols is not None and 0 < cols <= 64 and cols % 8 == 0
+    )
     if do_sanitize:
         a.smovi(14, -16.0)
         a.smovi(15, 16.0)
@@ -582,7 +596,20 @@ def build_v10_vstream_kernel_imem(
             a.sadd(7, 7, 0)
             a.ssfu(8, 7, VPU_HW_SFU_RSQRT)  # S8 = inv_std
             a.vred_clr(True, False)
-            if submode == 3:
+            if submode == 3 and quant_scale_bits is not None:
+                # Preserve both FP32 multiplies in order, then round/saturate
+                # once. Only the explicit direct-FP32 quantization policy can
+                # omit the intermediate BF16 store.
+                a.smovi(9, _u32_to_f32(quant_scale_bits))
+                a.vchain_cfg(
+                    stage_a=VCHAIN_A_MUL_SAUX, stage_b=VCHAIN_B_MUL_S1, stage_c=VCHAIN_C_VF2I,
+                    s0_src=VCHAIN_S0_RB, s1_src=VCHAIN_S1_SRF, sink_vst=VCHAIN_VST_I8_PACKED,
+                    cvt_subop=VPU_HW_VF2I_I8_PACKED, use_cfg_out_dtype=True,
+                    bg_pf_mode=1, bg_pf_bf16=bf16_in,
+                )
+                a.vchain_run(agu_dst=3, src0=0, src1=9, s_aux=8,
+                             rb_pingpong=True, bg_pf_guard_last=True)
+            elif submode == 3:
                 a.vchain_cfg(
                     stage_a=VCHAIN_A_MUL_SAUX,
                     s0_src=VCHAIN_S0_RB,
@@ -676,7 +703,7 @@ def build_v10_vstream_kernel_imem(
             src0=0, src1=1, src2=2, wrap_loop0=True, allow_flat=False,
         )
         a.halt()
-    elif kernel_kind == 'SOFTMAX':
+    elif kernel_kind == 'SOFTMAX' and not short_softmax:
         a.loop_begin(0, 1)
         a.vred_clr(True, True)
         if has_mask:
@@ -954,7 +981,7 @@ def build_v10_vstream_kernel_imem(
                 sfu_act_subop=hw_act, src0=0, src1=0, src2=1, wrap_loop0=True,
             )
             a.halt()
-    elif kernel_kind == 'FUSED_PRE_SOFTMAX':
+    elif kernel_kind == 'FUSED_PRE_SOFTMAX' or short_softmax:
         is_3op_scale_bias = (submode == 2)
         op1_mul = bool(submode & 1)
         b_agu = 2 if (has_mask or is_3op_scale_bias) else 1
@@ -1015,7 +1042,7 @@ def build_v10_vstream_kernel_imem(
                 a.vst(3, k, bf16=bf16_out)
             a.loop_end(0)
             a.halt()
-        elif (
+        elif short_softmax or (
             (not is_3op_scale_bias)
             and (not do_sanitize)
             and (rows is not None and rows >= 4)
@@ -1047,7 +1074,7 @@ def build_v10_vstream_kernel_imem(
                         a.vmul(k, k, 8 + k)
                     else:
                         a.vadd(k, k, 8 + k)
-            else:
+            elif not short_softmax:
                 for k in range(v_sm):
                     a.vld(8 + k, b_agu, bf16=b_bf16)
                 for k in range(v_sm):
@@ -5008,7 +5035,9 @@ def _plan_real_w8a8_int8(
             extra_writes.setdefault((sp2, sbk), []).append((wk, ws0, ws1, own))
         return True
 
-    for cidx in range(len(w_candidates)):
+    # DMA lookahead can invert weight arrival order. Allocate the shared
+    # quantized activation at its first PE use so later panels can reuse it.
+    for cidx in sorted(range(len(w_candidates)), key=lambda i: w_candidates[i]['consumers'][0]):
         if cidx in committed_cands or cidx in rejected_cands:
             continue
         if _commit_cand_cluster([cidx], {}):
@@ -5795,7 +5824,9 @@ def _verify_real_w8a8_chain_contract(
                                             if isinstance(vv, tuple) and vv[0] == 'SCALED':
                                                 sc_run = int(vv[1])
                                         elif (
-                                            sa_q in (VCHAIN_A_ACT, VCHAIN_A_BYPASS)
+                                            (sa_q in (VCHAIN_A_ACT, VCHAIN_A_BYPASS)
+                                             or (sa_q == VCHAIN_A_MUL_SAUX
+                                                 and srf_t[(int(dw['imm']) >> 25) & 15] == _Q_DYN))
                                             and sb_q == VCHAIN_B_MUL_S1
                                             and s1s_q == VCHAIN_S1_SRF
                                         ):
@@ -6179,7 +6210,7 @@ def lower_and_schedule(
     `w8a8_fused_fp32_to_i8` (design P1-01 explicit opt-in numerical-semantics policy):
       - `False` (default, fail-closed): preserves exact intermediate BF16 rounding before standalone `W8A8_QUANT_A`.
       - `True` (explicit opt-in for authorized W8A8 pipelines): fuses dead-intermediate
-        `RMSNORM/ACT/ELTWISE -> W8A8_QUANT_A` directly from FP32 VPU accumulators to INT8
+        `RMSNORM/identity-affine LAYERNORM/ACT/ELTWISE -> W8A8_QUANT_A` directly from FP32 VPU accumulators to INT8
         (eliminating intermediate FP32->BF16->FP32 double-rounding under W8A8 `cos >= 0.995` signoff).
     """
     if precision_mode not in ('bf16', 'w4_g32', 'int8'):
@@ -7065,7 +7096,8 @@ def lower_and_schedule(
                             fp32_rb = align(4 * k_d, 16)
                             kk_j = sp_j['kernel_kind']
                             if (
-                                kk_j == 'RMSNORM'
+                                kk_j in ('RMSNORM', 'LAYERNORM')
+                                and (kk_j == 'RMSNORM' or (m_r >= 2 and ln_const_submode.get((p2, j)) == 3))
                                 and not any(_ov_sp_rn(r, a_i8_sp) for r in sp_j['reads'])
                             ):
                                 r0_j, r1_j = sp_j['reads'][0], sp_j['reads'][1]
@@ -7075,7 +7107,7 @@ def lower_and_schedule(
                                     and a_i8_off + (m_r - 1) * k_d + fp32_rb <= CAPACITY[xa_bk]
                                 ):
                                     prod_j = j
-                                    prod_kind = 'RMSNORM'
+                                    prod_kind = kk_j
                             elif (
                                 kk_j == 'ACT'
                                 and sp_j['submode'] in _act_hw_map_prod
@@ -8565,7 +8597,15 @@ def lower_and_schedule(
                     _fp_kind = _rn_fi['kind']
                     _fp_r, _fp_c = int(_rn_sp['rows']), int(_rn_sp['cols'])
                     _fp_in_rb = align((2 if _rn_sp['bf16_in'] else 4) * _fp_c, 16)
-                    if _fp_kind == 'RMSNORM':
+                    if _fp_kind == 'LAYERNORM':
+                        _rn_words, _rn_val = build_v10_vstream_kernel_imem(
+                            _fp_kind, rows=_fp_r, cols=_fp_c, submode=3, bf16_in=_rn_sp['bf16_in'],
+                            bf16_out=False, quant_scale_bits=_rn_fi['inv_scale_a_bits'],
+                        )
+                        _rn_key = ('ln_quant', _rn_sp['bf16_in'], _rn_fi['inv_scale_a_bits'])
+                        _fp_in1_bc = _fp_in1_bf = False
+                        _fp_cnt_key = 'W8A8_LAYERNORM_VF2I'
+                    elif _fp_kind == 'RMSNORM':
                         _rn_bg = (_fp_r >= 2 and _fp_c <= 2048)
                         _rn_words, _rn_val = build_v10_w8a8_rmsnorm_quant_imem(
                             inv_scale_a_bits=_rn_fi['inv_scale_a_bits'],
@@ -8680,7 +8720,7 @@ def lower_and_schedule(
                         kernel_hash32=_rn_entry.kernel_hash32,
                         rows=_fp_r,
                         cols=_fp_c,
-                        reads=_rn_sp['reads'],
+                        reads=_rn_sp['reads'][:1] if _fp_kind == 'LAYERNORM' else _rn_sp['reads'],
                         writes=(_a_sp_rn,),
                         in_row_stride_bytes=_rn_sp['in_stride'],
                         out_row_stride_bytes=_fp_c,

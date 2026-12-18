@@ -114,7 +114,7 @@ def verify(root, *, dispatch=False):
         profile = read_doc(paths[ref])
         stages = sorted('stages/' + name for name in profile['stages'])
         for name, row in profile['stages'].items():
-            image_name = str(Path('stages/' + name).with_name('image.bin'))
+            image_name = Path('stages/' + name).with_name('image.bin').as_posix()
             if pinned['stages/' + name] != row['task_sha256']:
                 raise ValueError('task differs from model profile')
             if pinned.get(image_name) != row['image_sha256']:
@@ -131,7 +131,7 @@ def verify(root, *, dispatch=False):
         raise ValueError('unbound stages')
     for name in stages:
         task = read_doc(paths[name])
-        image = str(Path(name).with_name('image.bin'))
+        image = Path(name).with_name('image.bin').as_posix()
         check_task(task, paths[image])
         if task['image_sha256'] != pinned[image]:
             raise ValueError('task/image binding mismatch')

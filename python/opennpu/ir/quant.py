@@ -164,7 +164,7 @@ class W4LinearOp:
     """Opt-in OpenNPU v5 W4-g32 quantized Linear `[M, K] @ [N, K]^T (+ bias)` using `OP2 flags[4]=1`."""
 
     inputs: tuple[str, ...]  # (x_bf16 [M, K],) or (x_bf16, bias_fp32)
-    output: Tensor           # [M, N] fp32
+    output: Tensor           # [M, N] FP32 or a folded BF16 cast
     k_dim: int
     n_dim: int
     chunk_n: int
@@ -189,7 +189,10 @@ def lower_w4_linear(
     k_dim = op.k_dim
     n_dim = op.n_dim
     in_rb = 2 * k_dim
-    out_rb = 4 * n_dim
+    bf16 = op.output.dtype == 'bf16'
+    if bf16 and op.bias_fp32_bytes is not None:
+        raise ValueError('W4 bias requires an FP32 accumulator')
+    out_rb = op.output.row_bytes
     storage.require(x_val, m_total, in_rb)
 
     # Place W4 weight panels and optional bias in DDR
@@ -254,7 +257,7 @@ def lower_w4_linear(
             commands.append(device_w4_projection(
                 f'{tt}.w{ci}.pe', m=pe_rows, n=ch_n, k=k_dim,
                 a_group=x_grp, b_group=w_grp, c_group=x_grp,
-                a=s_a, b=0, c=s_c + col_off * 4, c_stride=out_rb, bf16=False,
+                a=s_a, b=0, c=s_c + col_off * (2 if bf16 else 4), c_stride=out_rb, bf16=bf16,
             ))
             col_off += ch_n
 

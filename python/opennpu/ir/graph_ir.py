@@ -811,6 +811,10 @@ def compile_graph(graph, bindings, *, table=0x5fc0, payload_base=0x40000,
         step = n if resident else (capacity // (32*k)) * 16
         if not resident and n % 32 == 0 and step >= 32 and step % 32 == 16:
             step -= 16
+        # MODE1 consumes 64 columns per tile. Limit exposed weight
+        # transfers to four tiles and keep every panel on a tile boundary.
+        if overlap and not resident and rows <= 4 and n % 64 == 0 and step >= 64:
+            step = min(256, step // 64 * 64)
         weights[weight.name] = []
         sizes = weight_panels.get(weight.name)
         width_plan = sizes or tuple(min(step, n-col) for col in range(0, n, step))

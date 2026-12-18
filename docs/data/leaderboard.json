@@ -33,7 +33,7 @@
         "dsp": 342
       },
       "receipt_path": "receipts/silicon_7bin_decode.json",
-      "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+      "receipt_sha256": "361117e6ba6a5ffeb1826d75f8ed621d3d2e02d0069b30d94ac586fb946ff4a9",
       "receipt_recompute": {
         "mode": "7bin_layer_projection",
         "model_key": "smolvlm2_256m_w4",
@@ -43,7 +43,7 @@
       "source_url": null,
       "repro_command": null,
       "citation": null,
-      "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 30 text decoder layers (1.258x fold speedup).",
+      "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 30 text decoder layers (1.258x fold speedup). Pooled power across the seven-bin decode suite.",
       "derived": {
         "lut_pct": 75.85,
         "bram_pct": 69.79,
@@ -77,7 +77,7 @@
         "dsp": 342
       },
       "receipt_path": "receipts/silicon_7bin_decode.json",
-      "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+      "receipt_sha256": "361117e6ba6a5ffeb1826d75f8ed621d3d2e02d0069b30d94ac586fb946ff4a9",
       "receipt_recompute": {
         "mode": "7bin_layer_projection",
         "model_key": "qwen3_0p6b_w4",
@@ -87,7 +87,7 @@
       "source_url": null,
       "repro_command": null,
       "citation": null,
-      "notes": "4-node speculative tree verification (batch=4 nodes/s) projected from measured ZCU102 kernels.",
+      "notes": "4-node speculative tree verification (batch=4 nodes/s) projected from measured ZCU102 kernels. Pooled power across the seven-bin decode suite.",
       "derived": {
         "lut_pct": 75.85,
         "bram_pct": 69.79,
@@ -162,7 +162,7 @@
         "dsp": 342
       },
       "receipt_path": "receipts/silicon_7bin_decode.json",
-      "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+      "receipt_sha256": "361117e6ba6a5ffeb1826d75f8ed621d3d2e02d0069b30d94ac586fb946ff4a9",
       "receipt_recompute": {
         "mode": "7bin_layer_projection",
         "model_key": "qwen3_0p6b_w4",
@@ -172,7 +172,7 @@
       "source_url": null,
       "repro_command": null,
       "citation": null,
-      "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 28 layers (1.305x fold speedup; excludes attention/sampling/host).",
+      "notes": "Measured 7-Bin W4-g32 fold kernels on physical ZCU102 projected across 28 layers (1.305x fold speedup; excludes attention/sampling/host). Pooled power across the seven-bin decode suite.",
       "derived": {
         "lut_pct": 75.85,
         "bram_pct": 69.79,
@@ -191,7 +191,7 @@
       "evidence_tier": "Tier-2",
       "single_bitstream_general": true,
       "model_families_supported": 8,
-      "workload": "Visage-Image (77-Stage Diffusion, 256x256)",
+      "workload": "Visage-Image all-77 (107 dispatches, 256x256)",
       "family": "Diffusion",
       "precision": "BF16",
       "scope_type": "whole_network_silicon",
@@ -206,14 +206,14 @@
         "dsp": 342
       },
       "receipt_path": "receipts/wholenet_visage_all77.json",
-      "receipt_sha256": "0a9a71463955aa6431d27bfc227fb9b2516271456f9076dbe16e3334f891f970",
+      "receipt_sha256": "0834e519c675f3b8140dfddaae8fc1620e1322cc8fe2d14b5745fe26ffa83ab8",
       "receipt_recompute": {
         "mode": "wholenet_cycles"
       },
       "source_url": null,
       "repro_command": null,
       "citation": null,
-      "notes": "Real 256x256 portrait generation on physical ZCU102 silicon (59.48 dB tensor PSNR, 0.9996 SSIM).",
+      "notes": "Text, one conditional DiT step and VAE decode of a pinned final latent. Tensor PSNR 59.48 dB, SSIM 0.9996. The rate covers this partial pipeline.",
       "derived": {
         "lut_pct": 75.85,
         "bram_pct": 69.79,
@@ -288,7 +288,7 @@
         "dsp": 342
       },
       "receipt_path": "receipts/wholenet_mamba2_370m.json",
-      "receipt_sha256": "16ebc8474b49b02f76f2dbe8cd3c3ea05412d30464708210f95aa6064a8d4980",
+      "receipt_sha256": "4511ee9ffcc49b9c06261d4e92ff8ae5a1f9f11da0db7495738f3794ed319531",
       "receipt_recompute": {
         "mode": "wholenet_cycles"
       },
@@ -314,32 +314,32 @@
       "evidence_tier": "Tier-4",
       "single_bitstream_general": false,
       "model_families_supported": 1,
-      "workload": "TinyLlama-1.1B Decode (Paper Reference)",
-      "family": "LLM W4",
+      "workload": "TinyLlama-1.1B greedy decode (step 256)",
+      "family": "LLM INT8",
       "precision": "INT8",
       "scope_type": "published_literature",
-      "clock_mhz": 200.0,
-      "throughput_value": 1.5,
+      "clock_mhz": 205.0,
+      "throughput_value": 1.328,
       "throughput_unit": "tok/s",
-      "latency_ms": 666.67,
-      "board_power_w": 15.0,
+      "latency_ms": 753.01,
+      "board_power_w": 4.56,
       "resources": {
-        "lut": 146000,
-        "bram36": 448,
-        "dsp": 1094
+        "lut": 163681,
+        "bram36": 223,
+        "dsp": 528
       },
       "receipt_path": null,
       "receipt_sha256": null,
       "receipt_recompute": null,
-      "source_url": null,
+      "source_url": "https://arxiv.org/html/2409.11424v1",
       "repro_command": null,
-      "citation": "Xu et al., LlamaF: An Efficient Llama2 Architecture Accelerator on Embedded FPGAs (arXiv:2409.11424)",
-      "notes": "Published Tier-4 literature anchor on ZCU102 (LLM-specialized bitstream, different model size & INT8 precision).",
+      "citation": "Xu et al., LlamaF, arXiv:2409.11424v1, §V-A (205 MHz), Tables III and VI.",
+      "notes": "Table III gives 59.72% LUT, 24.45% BRAM and 20.95% DSP. Counts are rounded estimates from XCZU9EG totals. Table VI reports 1.328 tok/s and 0.291 tok/s/W at step 256, implying about 4.56 W and 753.01 ms/token. Includes PS execution and sampling. Compare separately from kernel projections.",
       "derived": {
-        "lut_pct": 53.27,
-        "bram_pct": 49.12,
-        "dsp_pct": 43.41,
-        "throughput_per_w": 0.1,
+        "lut_pct": 59.72,
+        "bram_pct": 24.45,
+        "dsp_pct": 20.95,
+        "throughput_per_w": 0.291,
         "pareto_frontier": true
       }
     }

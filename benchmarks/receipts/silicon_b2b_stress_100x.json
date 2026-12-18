@@ -1,5 +1,6 @@
 {
-  "schema": "tome_n2_v10p3_b2b_v1",
+  "schema": "opennpu_b2b_v1",
+  "sanitization_note": "OpenNPU public copy v1. Legacy schema name replaced. Measurements, timestamps and digests unchanged.",
   "passed": true,
   "silicon_qualified": true,
   "mock": false,

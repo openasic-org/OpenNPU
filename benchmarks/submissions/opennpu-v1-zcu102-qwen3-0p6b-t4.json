@@ -23,7 +23,7 @@
     "dsp": 342
   },
   "receipt_path": "receipts/silicon_7bin_decode.json",
-  "receipt_sha256": "f9c1b81ceccffee41ce3a552112da66d3a09fbef075c3e076ba1979463c2336b",
+  "receipt_sha256": "361117e6ba6a5ffeb1826d75f8ed621d3d2e02d0069b30d94ac586fb946ff4a9",
   "receipt_recompute": {
     "mode": "7bin_layer_projection",
     "model_key": "qwen3_0p6b_w4",
@@ -33,5 +33,5 @@
   "source_url": null,
   "repro_command": null,
   "citation": null,
-  "notes": "4-node speculative tree verification (batch=4 nodes/s) projected from measured ZCU102 kernels."
+  "notes": "4-node speculative tree verification (batch=4 nodes/s) projected from measured ZCU102 kernels. Pooled power across the seven-bin decode suite."
 }

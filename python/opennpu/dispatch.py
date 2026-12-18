@@ -8,7 +8,7 @@ import time
 
 from opennpu import manifest as metadata
 from .frontend.reference import NumericalMismatch, Reference
-from opennpu.bundle import unpack
+from opennpu.bundle import output_stages, unpack
 from .frontend.importer import arrays
 
 
@@ -52,7 +52,7 @@ def run(args, doc, pinned, *, policy=Reference()):
     if root == out or root in out.parents or not 1 <= args.freq_mhz <= 1000:
         raise ValueError('invalid run directory or frequency')
     out.mkdir(parents=True, exist_ok=True)
-    if any((out / p).exists() for p in ('output.npy', 'receipt.json')):
+    if (out / 'receipt.json').exists() or any(out.glob('output*.npy')):
         raise ValueError('select a fresh --out-dir')
     records = []
     try:
@@ -84,6 +84,7 @@ def _dispatch(args, doc, pinned, policy, root, out, records):
     worker = None
     native = root / 'chain_plan.json'
     results = {}
+    outputs = output_stages(doc)
     offline = False
     if args.mode == 'resident':
         pins = _resident_plan(root, doc, native.is_file(), args.max_resident_mb)
@@ -164,21 +165,27 @@ def _dispatch(args, doc, pinned, policy, root, out, records):
                                               live=not args.mock))
                 records.append(rec)
                 for old in list(results):
-                    if old != sid and not any(old in e['sources'].values() for e in doc['bindings'][index+1:]):
+                    if old not in outputs and not any(old in e['sources'].values() for e in doc['bindings'][index+1:]):
                         del results[old]
     finally:
         if worker:
             worker.close()
-    arr = results[sid]
-    save_npy(out / 'output.npy', arr)
+    files = []
+    for i, stage_id in enumerate(outputs):
+        name = 'output.npy' if i == 0 else f'output_{i}.npy'
+        arr = results[stage_id]
+        save_npy(out / name, arr)
+        files.append(dict(output=name, output_shape=list(arr.shape), stage_id=stage_id))
     cycles = sum(r.get('cycles',r.get('task_cycles')) for r in records)
     receipt = dict(passed=True, exec_mode=args.mode, mock=args.mock, steps=records,
                    silicon_qualified=False, **power_summary(records, enabled=power, live=not args.mock),
                    dispatches=len(records), subprocess_spawns=0 if offline else (1 if worker else len(records)),
                    backend='offline_mock' if offline else 'c_runner', **_clock(args),
-                   output='output.npy', output_shape=list(arr.shape),
+                   output='output.npy', output_shape=files[0]['output_shape'],
                    reference_checked=not args.mock and not external,
                    total_hw_ms=None if args.mock else cycles/(1000*args.freq_mhz),
                    total_wall_ms=(time.monotonic()-start)*1000)
+    if len(files) > 1:
+        receipt['outputs'] = files
     atomic_write_and_sync(out / 'receipt.json', json.dumps(receipt, indent=2)+'\n')
     return receipt

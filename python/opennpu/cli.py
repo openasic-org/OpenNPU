@@ -28,7 +28,7 @@ def parser():
     source.add_argument("--torch", help="trusted file.py:Factory")
     source.add_argument("--recipe", choices=names())
     build.add_argument("--torch-route", choices=["auto", "direct", "onnx"], default="auto")
-    build.add_argument("--input-shape", help="comma-separated PyTorch dimensions")
+    build.add_argument("--input-shape", help="comma-separated PyTorch dimensions, separate positional inputs with semicolons")
     build.add_argument("--inputs", type=Path, help="example .npy or named arrays in .npz")
     build.add_argument("--partition", choices=["auto", "single"], default="auto")
     build.add_argument("--max-stage-ops", type=int, default=512)

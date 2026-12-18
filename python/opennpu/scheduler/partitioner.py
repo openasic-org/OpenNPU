@@ -15,7 +15,7 @@ from opennpu.bundle import dump, verify_stage, unpack, make_plan, check_stage
 
 
 def live_graph(graph):
-    needed = {graph.output}
+    needed = set(graph.outputs)
     nodes = []
     for node in reversed(graph.nodes):
         if node.output in needed:
@@ -51,7 +51,10 @@ def candidates(nodes, start, stop, users):
 
 def tensor_layouts(graph, nodes):
     """Carry channel order through cuts, including ambiguous square and 1x1 tensors."""
-    layouts = {}
+    from opennpu.frontend.canonical import nct_layouts
+
+    layouts = dict(graph.input_layouts)
+    layouts.update(dict.fromkeys(nct_layouts(graph, nodes), 'nct'))
     shapes = {k: shape for k, (shape, _) in graph.inputs.items()}
     for node in nodes:
         shapes[node.output] = node.shape
@@ -59,26 +62,42 @@ def tensor_layouts(graph, nodes):
             continue
         src = node.inputs[0]
         perm = tuple(node.attrs.get('perm', ()))
-        if node.op == 'conv1d':
-            layouts[src] = layouts[node.output] = 'nct'
-        elif node.op in ('conv2d', 'maxpool2d', 'avgpool2d', 'nearest_nchw', 'groupnorm'):
+        if layouts.get(node.output) == 'nct':
+            continue
+        if len(node.shape) == 4 and node.op in ('conv2d', 'conv_transpose2d', 'bilinear',
+                                               'maxpool2d', 'avgpool2d', 'nearest_nchw',
+                                               'groupnorm', 'pad', 'pixel_shuffle'):
             layouts[src] = layouts[node.output] = 'nchw'
-        elif node.op == 'mean' and len(shapes.get(src, ())) == 4 and {
+        elif node.op in ('mean', 'sum', 'var', 'std') and len(shapes.get(src, ())) == 4 and {
                 d % 4 for d in node.attrs.get('dims', ())} == {2, 3}:
             layouts[src] = 'nchw'
             if len(node.shape) == 4:
                 layouts[node.output] = 'nchw'
+        elif node.op == 'linear' and node.attrs.get('from_conv2d'):
+            layouts[src] = layouts[node.output] = 'nchw'
         elif perm in ((0, 2, 3, 1), (0, 3, 1, 2)):
             layouts[src], layouts[node.output] = (('nchw', 'nhwc') if perm[-1] == 1
                                                  else ('nhwc', 'nchw'))
         elif len(node.shape) >= 4:
-            layouts[node.output] = next((layouts[x] for x in node.inputs if x in layouts), 'rows')
-        elif len(node.shape) == 3 and layouts.get(src) == 'nct' and node.op != 'transpose':
-            layouts[node.output] = 'nct'
+            layouts[node.output] = next((layouts[x] for x in node.inputs
+                                         if x in layouts and layouts[x] != 'nct'), 'rows')
+    # A reduction or pool may be the first evidence of spatial order.
+    # Trace that constraint back through shape-preserving elementwise chains.
+    for node in reversed(nodes):
+        layout = layouts.get(node.output)
+        if layout == 'nchw' and node.op not in ('transpose', 'view', 'reshape'):
+            for src in node.inputs:
+                if shapes.get(src) == node.shape or (node.op in ('slice', 'cat')
+                                                     and len(shapes.get(src, ())) == len(node.shape)):
+                    layouts[src] = layout
+    # Last-axis slices paired with a stack or concatenation keep features contiguous.
+    feature_join = any(n.op in ('cat', 'stack') and n.attrs['dim'] in (-1, len(n.shape) - 1) for n in nodes)
     for name, (shape, _) in graph.inputs.items():
         if len(shape) == 4 and name not in layouts:
             # A standalone image or channel affine has the deployment NCHW default.
-            image = all(n.op not in ('expand', 'repeat_interleave', 'attention', 'matmul', 'linear')
+            image = all(n.op not in ('expand', 'repeat_interleave', 'attention', 'matmul', 'linear',
+                                     'layernorm', 'rmsnorm', 'sum', 'mean', 'var', 'std')
+                        and not (feature_join and n.op == 'slice' and n.attrs['dim'] in (3, -1))
                         for n in nodes)
             layouts[name] = 'nchw' if image else 'rows'
     for node in nodes:
@@ -101,15 +120,36 @@ def _stage_reference(cut, incoming, weight_quant, precision):
     return evaluate_exact_reference(graph, int8=precision == 'int8').tobytes()
 
 
-def compile_stages(graph, inputs, out, args):
+def compile_stages(graph, inputs, out, args, *, input_names=None):
     from opennpu.verifier.symmem import FormalVerificationError
     from opennpu.lowering.driver import compile_frontend_graph
-    from opennpu.frontend.canonical import FrontendGraph
+    from opennpu.frontend.canonical import FrontendGraph, FrontendNode, nct_spatial
     from opennpu.frontend.ops import Diagnostic
+    # Each exported value must have a device producer, even when an
+    # identity alias or a tuple element returns an input unchanged.
+    returned = set(graph.outputs) & graph.inputs.keys()
+    if returned:
+        taken = set(graph.inputs) | set(graph.constants) | {n.output for n in graph.nodes}
+        copies = {}
+        nodes = list(graph.nodes)
+        for name in sorted(returned):
+            result = f'result_{len(nodes)}'
+            while result in taken:
+                result += '_'
+            copies[name] = result
+            shape, dtype = graph.inputs[name]
+            nodes.append(FrontendNode('mul', (name,), result, shape, dtype, attrs={'scalar': 1.0}))
+        outputs = tuple(copies.get(name, name) for name in graph.outputs)
+        graph = replace(graph, nodes=nodes, output=outputs[0], extra_outputs=outputs[1:])
+    if any(name in graph.constants for name in graph.outputs):
+        raise ValueError('Graph outputs must be runtime tensors')
     nodes = live_graph(graph)
     layouts = tensor_layouts(graph, nodes)
+    # A cut input coming from logical rows is not a packable graph input.
+    nodes = [replace(n, attrs=dict(n.attrs, from_rows=True))
+             if nct_spatial(n) and layouts.get(n.inputs[0]) != 'nct' else n for n in nodes]
     users = {name: i for i, node in enumerate(nodes) for name in node.inputs}
-    users[graph.output] = len(nodes)
+    users.update(dict.fromkeys(graph.outputs, len(nodes)))
     shapes = dict(graph.inputs)
     shapes.update({n.output: (n.shape, n.dtype) for n in nodes})
     values = dict(inputs)
@@ -161,9 +201,17 @@ def compile_stages(graph, inputs, out, args):
                     shape = list(group[-1].shape)
                     logical = task['logical_output_shape']
                     layout = layouts.get(result)
-                    if layout == 'nct':
+                    if task['output_dtype'] == 'u32':
+                        flat = [math.prod(shape), 1]
+                    elif (shape and logical == [math.prod(shape), 1] and shape[-1] != 1
+                          and len(shape) <= 3 and layout not in ('nchw', 'nct')):
+                        # A squeezed last-axis reduction still occupies one lane per row.
+                        flat = logical
+                        task['output_layout'] = 'column'
+                    elif layout == 'nct':
                         flat = [shape[2], shape[1]]
-                        task['spatial_output_shape'] = [1, shape[1], 1, shape[2]]
+                        if task.get('spatial_output_shape') != [1, shape[1], 1, shape[2]]:
+                            raise ValueError('Inconsistent NCT output layout')
                     elif layout == 'nchw':
                         flat = [shape[2] * shape[3], shape[1]]
                     elif len(shape) >= 4:
@@ -211,20 +259,25 @@ def compile_stages(graph, inputs, out, args):
                 start = end
                 break
         else:
-            raise ValueError(f'No legal cut at {start} ({nodes[start].op}). '
-                             + ' | '.join(list(dict.fromkeys(failures[:2] + failures[-1:]))))
+            raise Diagnostic(frontend=graph.source_frontend, op=nodes[start].op, index=start,
+                             reason='No legal cut', failures=list(dict.fromkeys(failures[:2] + failures[-1:])))
     if len(entries) == 1:
         (out / 'stages/stage_000').rename(out / 'stages/main')
         entries[0]['stage_id'] = 'main'
+        producer[nodes[-1].output] = 'main'
     names = [f"stages/{row['stage_id']}/task.json" for row in entries]
     manifest = dict(schema=metadata.SCHEMA, target='opennpu_v1', model='onnx',
                     stages=names, source=graph.source_frontend, quant=args.quant,
-                    input_names={k: aliases[k] for k in inputs}, bindings=entries,
+                    input_names=dict(zip(input_names or inputs, (aliases[k] for k in inputs), strict=True)),
+                    bindings=entries,
                     recipe=args.recipe, tiny=args.tiny)
+    if len(graph.outputs) > 1:
+        manifest['output_stages'] = [producer[name] for name in graph.outputs]
     # Arbitrary external names are data, never file names. Preserve their exact UTF-8 bytes.
     manifest['input_names'] = {k.encode().hex():v for k,v in manifest['input_names'].items()}
     dump(out / metadata.MANIFEST, manifest)
     for path, plan in make_plan(out, manifest).items():
         dump(out / path, plan)
-    (out / 'SHA256SUMS').write_text(''.join(f'{metadata.digest(p)}  {rel}\n' for rel,p in metadata.files(out)))
+    sums = ''.join(f'{metadata.digest(p)}  {rel}\n' for rel, p in metadata.files(out))
+    (out / 'SHA256SUMS').write_text(sums, encoding='utf-8')
     return manifest

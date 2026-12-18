@@ -1,6 +1,7 @@
 """Statically bind examples, preflight, and call the shipped importers."""
 from dataclasses import replace
 import importlib.util
+import inspect
 import math
 from pathlib import Path
 import sys
@@ -90,7 +91,8 @@ def onnx_import(path, inputs, work):
     if names:
         nodes = [replace(n, inputs=tuple(names.get(x, x) for x in n.inputs),
                          output=names.get(n.output, n.output)) for n in graph.nodes]
-        graph = replace(graph, nodes=nodes, output=names.get(graph.output, graph.output))
+        graph = replace(graph, nodes=nodes, output=names.get(graph.output, graph.output),
+                        extra_outputs=tuple(names.get(x, x) for x in graph.extra_outputs))
     return graph, examples
 
 
@@ -118,28 +120,38 @@ def build(args, work, dest):
     from opennpu.frontend.torch import import_torch_module
     torch.set_num_threads(1)
     torch.manual_seed(0)
-    module = load_module(args.torch)
-    if not args.input_shape:
-        raise ValueError('--torch needs --input-shape, e.g. 16,64')
-    dims = bounded([int(d) for d in args.input_shape.split(',')])
-    x = arrays(args.inputs, ['x']).get('x')
-    if x is None:
-        x = np.zeros(dims, dtype=np.float32)
-    if x.shape != dims:
-        raise ValueError('example shape differs from --input-shape')
-    tensor = torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32))
+    module = load_module(args.torch).float()
+    params = [p.name for p in inspect.signature(module.forward).parameters.values()
+              if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    if args.input_shape:
+        shapes = [bounded(tuple(map(int, dims.split(',')))) for dims in args.input_shape.split(';')]
+        names = ['x'] if len(shapes) == 1 else params[:len(shapes)]
+        if len(shapes) == 1 and params and args.inputs and args.inputs.suffix == '.npz':
+            with np.load(args.inputs, allow_pickle=False) as archive:
+                if archive.files == params[:1]:
+                    names = params[:1]
+        if len(names) != len(shapes):
+            raise ValueError('expected one shape per positional argument')
+        examples = arrays(args.inputs, names)
+        if not examples:
+            examples = {name: np.zeros(shape, np.float32) for name, shape in zip(names, shapes)}
+        if any(examples[name].shape != shape for name, shape in zip(names, shapes)):
+            raise ValueError('example shape differs from --input-shape')
+    elif args.inputs and args.inputs.suffix == '.npz':
+        with np.load(args.inputs, allow_pickle=False) as archive:
+            names = ['x'] if archive.files == ['x'] else params[:len(archive.files)]
+        examples = arrays(args.inputs, names)
+        for x in examples.values():
+            bounded(x.shape)
+    else:
+        raise ValueError('--torch needs --input-shape or named .npz inputs')
+    tensors = tuple(torch.from_numpy(np.ascontiguousarray(examples[k], dtype=np.float32)) for k in names)
     bad = []
     if args.torch_route != 'onnx':
         try:
-            supported = extract()['torch']
-            trace = torch.export.export(module, (tensor,))
-            bad = [dict(node=n.name, op=str(n.target)) for n in trace.graph.nodes
-                   if n.op == 'call_function' and str(n.target) not in supported]
-            if bad:
-                raise Diagnostic(frontend='torch', unsupported=bad, supported=supported)
-            graph, inputs = import_torch_module(module, (tensor,))
+            graph, inputs = import_torch_module(module, tensors, supported_targets=extract()['torch'])
             with tempfile.TemporaryDirectory(dir=work) as temp:
-                result = compile_stages(graph, inputs, Path(temp), args)
+                result = compile_stages(graph, inputs, Path(temp), args, input_names=names)
                 if dest.exists() and dest.is_dir() and not any(dest.iterdir()):
                     dest.rmdir()
                 Path(temp).rename(dest)
@@ -147,14 +159,16 @@ def build(args, work, dest):
         except (ValueError, RuntimeError, TypeError, KeyError, IndexError, AssertionError) as exc:
             if args.torch_route == 'direct':
                 raise
+            if isinstance(exc, Diagnostic):
+                bad = exc.report.get('unsupported', [])
             direct_error = str(exc)[:350]
     else:
         direct_error = 'ONNX requested'
     bridge = work / 'export.onnx'
     try:
-        torch.onnx.export(module, (tensor,), bridge, input_names=['x'], output_names=['output'],
+        torch.onnx.export(module, tensors, bridge, input_names=names,
                           opset_version=17, dynamo=False)
-        graph, inputs = onnx_import(bridge, {'x': x}, work)
+        graph, inputs = onnx_import(bridge, examples, work)
         return compile_stages(graph, inputs, dest, args)
     except Diagnostic as exc:
         exc.report.update(torch_unsupported=bad, direct_error=direct_error)

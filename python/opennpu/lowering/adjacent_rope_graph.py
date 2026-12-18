@@ -20,8 +20,9 @@ class AdjacentRoPEOp:
     head_width: int
     prefix_rows: int = 0
     profile: str = PROFILE
-    # Bound only by the explicit jointslim frontend on SSAs proved constant.
-    jointslim_pairs: tuple[bytes, bytes] | None = None
+    # Static tables use the default lowering unless a hardware profile is bound.
+    static_profile: str | None = None
+    static_pairs: tuple[bytes, bytes] | None = None
 
 
 def _transfer(name, value, start, rows, group, sram, *, store=False):
@@ -36,14 +37,15 @@ def _rotate_tile(op, cosine, sine, *, tag, group, start, count, prefix, pitch, s
     cos_base = result + count * pitch
     sin_base = cos_base + active * head_bytes
     table_start = start + prefix - op.prefix_rows
-    if op.jointslim_pairs is not None:
-        from opennpu.lowering.templates import adjacent_commands, PROFILE as R4
+    coefficients = op.static_pairs
+    if coefficients is not None:
+        from opennpu.lowering.templates import adjacent_commands
         from opennpu.scheduler.engine_graph import Span
         from dataclasses import replace
         if op.prefix_rows or prefix or cosine.arena is not sine.arena:
-            raise ValueError('jointslim needs a complete static rotation')
+            raise ValueError('Static rotation requires complete coefficient tables in the same arena')
         pairs = []
-        for operand, raw in zip((cosine, sine), op.jointslim_pairs):
+        for operand, raw in zip((cosine, sine), coefficients):
             if operand.pitch != head_bytes or operand.rows * head_bytes != len(raw):
                 raise ValueError('noncompact coefficient view')
             offset = operand.address + table_start*head_bytes
@@ -61,7 +63,8 @@ def _rotate_tile(op, cosine, sine, *, tag, group, start, count, prefix, pitch, s
             live.append(Span(group,CAPACITY[group]-head_bytes,CAPACITY[group]))
         cmds = adjacent_commands(tag, cosine.arena, rows=count, cols=op.head_width,
                                  x=source, y=result, group=group, layout='adjacent',
-                                 static=True, hw_profile=R4, x_pitch=pitch, y_pitch=pitch,
+                                 static=True, hw_profile=op.static_profile,
+                                 x_pitch=pitch, y_pitch=pitch,
                                  reserved=live, cosine=pairs[0], sine=pairs[1])
         for c in cmds:
             if c.payload[0] == 4:

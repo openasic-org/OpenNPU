@@ -68,7 +68,8 @@ def compile_model(*, onnx=None, torch=None, recipe=None, out=None, inputs=None,
         from .frontend.importer import build
 
         if isinstance(input_shape, (list, tuple)):
-            input_shape = ",".join(map(str, input_shape))
+            shapes = input_shape if input_shape and isinstance(input_shape[0], (list, tuple)) else [input_shape]
+            input_shape = ";".join(",".join(map(str, shape)) for shape in shapes)
         args = SimpleNamespace(onnx=_path(onnx), torch=torch, inputs=_path(inputs),
                                input_shape=input_shape, torch_route=torch_route,
                                quant=quant or "bf16", partition=partition,
@@ -136,6 +137,7 @@ def verify_bundle(bundle, *, strict=False, rtl=None, ref_mode=None, min_cosine=N
             if "bindings" in doc:
                 schedule = manifest.read_doc(path / "schedule.json")
                 if (schedule.get("host_cpu_fallback_used") is not False or
+                        schedule.get("matrix", {}).get("legacy_math_comp_ops") != 0 or
                         manifest.normalize_profile(schedule.get("hw_profile")) != DEFAULT_PROFILE):
                     raise ValueError(f"invalid hardware schedule in {stage}")
     result = dict(verified=True, model=doc["model"], stages=len(doc["stages"]), strict=strict)

@@ -75,7 +75,7 @@
     },
     {
       "path": "python/opennpu/board/runtime.py",
-      "sha256": "8af179f84963beada7d2f68f3d5864d8d94e2e5a0421692b726e19f4e0a54b83"
+      "sha256": "edc91a66839d9113fedd49f80af7dd224387a7b3b38b86e1e2ad30d9a1fd6988"
     },
     {
       "path": "python/opennpu/board/starter_pack.py",

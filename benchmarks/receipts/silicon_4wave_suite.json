@@ -1,9 +1,10 @@
 {
-  "schema": "tome_n2_v10p3_4wave_silicon_receipt_v1",
+  "schema": "opennpu_4wave_silicon_receipt_v1",
+  "sanitization_note": "OpenNPU public copy v1. Legacy schema name replaced. Internal manifest filename redacted. Measurements, timestamps and digests unchanged.",
   "backend": "zcu102",
   "mock": false,
   "silicon_qualified": true,
-  "manifest_path": "N2_V10P3_4WAVE_E2E_MANIFEST.json",
+  "manifest_path": "<redacted:local_manifest_name>",
   "repeat": 1,
   "deployment_manifest_sha256": "1ecc4d513b0239eb1eb2ce55c0029f342e04b889442fed72f0b87247e500b8c5",
   "bitstream_sha256": "09096be36c10609753163b61666f8b7bc81cadc5b293ece2e9da381edf6a51d0",

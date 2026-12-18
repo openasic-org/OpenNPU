@@ -55,6 +55,7 @@
 <div class="filter-group" id="famFilters">
           <button class="f-btn active" data-fam="ALL" data-en="All families" data-zh="全部">All families</button>
           <button class="f-btn" data-fam="LLM W4" data-en="LLM W4" data-zh="LLM W4">LLM W4</button>
+          <button class="f-btn" data-fam="LLM INT8" data-en="LLM INT8" data-zh="LLM INT8">LLM INT8</button>
           <button class="f-btn" data-fam="CNN" data-en="CNN" data-zh="CNN 视觉">CNN</button>
           <button class="f-btn" data-fam="ViT/Audio" data-en="ViT / Audio" data-zh="ViT / 语音">ViT / Audio</button>
           <button class="f-btn" data-fam="SSM W4" data-en="SSM W4" data-zh="SSM 状态空间">SSM W4</button>
@@ -95,7 +96,7 @@
 <section id="results"><div class="eyebrow">03 &nbsp; / &nbsp; <span data-en="Technical plates" data-zh="技术图版">Technical plates</span></div>
 <div class="sec-head"><div><h2 data-en="Measurements and models" data-zh="实测与建模">Measurements and models</h2>
 <p data-en="Explore hardware measurements, decode projections and a separate pre-silicon roofline model." data-zh="分别查看整网实测、解码核逐层投影和上板前的 Roofline 标定模型。">Explore hardware measurements, decode projections and a separate pre-silicon roofline model.</p></div>
-<a href="https://github.com/yanxi-lin/OpenNPU/tree/main/benchmarks/receipts" data-en="Raw receipts ↗" data-zh="原始回执 ↗">Raw receipts ↗</a></div>
+<a href="https://github.com/yanxi-lin/OpenNPU/tree/main/benchmarks/receipts" data-en="Board receipts ↗" data-zh="实板回执 ↗">Board receipts ↗</a></div>
 <div id="vizTabs">
   <button class="pill-tab" data-viz="v-sil" aria-pressed="true"><span data-en="Latency &amp; power" data-zh="时延与功耗">Latency &amp; power</span></button>
   <button class="pill-tab" data-viz="v-llm" aria-pressed="false"><span data-en="Decode" data-zh="解码效率">Decode</span></button>
@@ -114,8 +115,9 @@
 <div class="qs-grid">
       <div class="card qs-card">
         <strong data-en="1. Install and verify offline" data-zh="1. 安装并跑通离线演示">1. Install &amp; Offline Verify</strong>
-        <pre>pip install -e ".[host]"
-make build
+        <pre>python3 -m venv .venv &amp;&amp; . .venv/bin/activate
+python -m pip install -e ".[host]"
+make build &amp;&amp; make sim
 opennpu verify examples/offline_demo --strict
 opennpu run examples/offline_demo \
   --backend mock --out-dir build/demo</pre>
@@ -124,18 +126,19 @@ opennpu run examples/offline_demo \
         <strong data-en="2. Compile Your Model" data-zh="2. 编译自定义模型或经典模型">2. Compile Your Model</strong>
         <pre>opennpu compile --quant bf16 --torch \
   examples/quickstart/model.py:build_model \
-  --input-shape 1,64 --out ./bundle
+  --torch-route direct --input-shape 1,64 \
+  --out ./bundle_torch
 
 opennpu compile --recipe resnet18 --dry-run</pre>
       </div>
       <div class="card qs-card">
         <strong data-en="3. Run on ZCU102 Silicon" data-zh="3. 一键部署并实跑 ZCU102">3. Run on ZCU102 Silicon</strong>
         <pre>opennpu fetch --source github \
-  --repo yanxi-lin/OpenNPU \
-  --pack hardware --sums SHA256SUMS
+  --repo yanxi-lin/OpenNPU --pack hardware \
+  --sums SHA256SUMS --packs-dir ./prebuilt_packs
 sudo ./fpga/zcu102/scripts/board_up.sh \
   --execute --owner "$USER"
-opennpu run ./bundle --backend zcu102 \
+opennpu run ./bundle_torch --backend zcu102 \
   --mode resident --power --out-dir ./out</pre>
       </div>
     </div>
@@ -174,7 +177,7 @@ opennpu run ./bundle --backend zcu102 \
         <select id="fTier"><option>Tier-1</option><option selected>Tier-2</option><option>Tier-3</option><option>Tier-4</option></select>
       </label>
       <label><span data-en="Model Family" data-zh="模型家族">Model Family</span>
-        <select id="fFam"><option>LLM W4</option><option selected>CNN</option><option>ViT/Audio</option><option>SSM W4</option><option>Diffusion</option><option>VLM</option><option>Multi-Family</option></select>
+        <select id="fFam"><option>LLM W4</option><option>LLM INT8</option><option selected>CNN</option><option>ViT/Audio</option><option>SSM W4</option><option>Diffusion</option><option>VLM</option><option>Multi-Family</option></select>
       </label>
       <label><span data-en="Families on 1 Bitstream" data-zh="单比特流支持家族数">Families on 1 Bitstream</span><input id="fNFam" type="number" min="1" max="32" value="4" /></label>
       <label><span data-en="Workload" data-zh="测试负载">Workload</span><input id="fWork" value="ResNet-18" /></label>
@@ -222,8 +225,8 @@ const names = {
   "opennpu-v1-zcu102-whisper-tiny":["Whisper-Tiny","Whisper-Tiny，11 阶段语音整网","ZCU102 运行 11 阶段真实权重语音网络。"],
   "opennpu-v1-zcu102-resnet18":["ResNet-18","ResNet-18，10 阶段 ImageNet 整网","ZCU102 运行 10 阶段真实权重整网，ImageNet 首选类别完全一致。"],
   "opennpu-v1-zcu102-mamba2-370m":["Mamba-2 370M","Mamba-2 370M，145 阶段状态空间模型","使用同一冻结比特流，完成 145 阶段真实权重整网执行。"],
-  "opennpu-v1-zcu102-visage-all77":["Visage-Image","Visage-Image，77 阶段扩散生图","实板生成 256 × 256 人像，张量 PSNR 为 59.48 dB，SSIM 为 0.9996。"],
-  "ref-llamaf-zcu102-tier4":["LlamaF","TinyLlama-1.1B 解码，文献数据","文献对照采用专用比特流、不同模型规模及 INT8 精度。"]
+  "opennpu-v1-zcu102-visage-all77":["Visage-Image","Visage-Image all-77（107 次派发，256×256）","文本 + 单步条件 DiT + 固定潜变量 VAE 解码；张量 PSNR 59.48 dB，SSIM 0.9996。"],
+  "ref-llamaf-zcu102-tier4":["LlamaF","TinyLlama-1.1B 贪心解码（第 256 步，文献）","Xu et al. arXiv:2409.11424v1（205 MHz，1.328 tok/s，约 4.56 W，含主机采样），请与核级投影分开比较。"]
 };
 const scope = e => ({
   kernel_layer_projection: tr("Projection","逐层投影"),
@@ -324,7 +327,7 @@ function detail(e) {
   let out='<strong>'+esc(full)+'</strong><p>'+esc(notes || "")+'</p>';
   out+='<p>'+r.lut.toLocaleString("en-US")+' LUT ('+d.lut_pct+'%) · '+r.bram36+' BRAM36 ('+d.bram_pct+'%) · '+r.dsp+' DSP ('+d.dsp_pct+'%)<br>'+(e.board_power_w==null?'':e.board_power_w.toFixed(2)+' W · ')+e.clock_mhz.toFixed(3)+' MHz · '+e.model_families_supported+tr(" families"," 个家族")+'</p>';
   if(path) {
-    out+='<a target="_blank" rel="noopener" href="https://github.com/yanxi-lin/OpenNPU/blob/main/benchmarks/'+path.split('/').map(encodeURIComponent).join('/')+'">'+tr("Raw receipt","原始回执")+' ↗</a> <code>'+esc(path)+'</code><code>SHA-256 '+esc(e.receipt_sha256)+'</code>';
+    out+='<a target="_blank" rel="noopener" href="https://github.com/yanxi-lin/OpenNPU/blob/main/benchmarks/'+path.split('/').map(encodeURIComponent).join('/')+'">'+tr("Board receipt","实板回执")+' ↗</a> <code>'+esc(path)+'</code><code>SHA-256 '+esc(e.receipt_sha256)+'</code>';
   } else out+='<p>'+esc(e.citation || "")+'</p>';
   box.innerHTML=out;
 }

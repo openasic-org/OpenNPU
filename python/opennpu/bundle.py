@@ -35,6 +35,15 @@ def check_stage(folder, task, report):
         raise ValueError('stage image, reference or symbolic memory mismatch')
 
 
+def output_stages(doc):
+    """Ordered result bindings. Older bundles export the last stage."""
+    ids = [entry['stage_id'] for entry in doc['bindings']]
+    outputs = doc.get('output_stages', ids[-1:])
+    if not isinstance(outputs, list) or not outputs or any(sid not in ids for sid in outputs):
+        raise ValueError('invalid graph outputs')
+    return outputs
+
+
 def make_plan(root, doc):
     """Native from_stage is a byte copy. Never reinterpret FP32 bytes as BF16."""
     stages, steps, tasks, plans = [], [], {}, {}
@@ -73,7 +82,7 @@ def make_plan(root, doc):
                     patches.append(dict(offset=offset, bytes=slot['bytes'], from_stage=src, from_offset=0))
         steps.append(dict(stage_id=sid, patches=patches))
         tasks[sid] = task
-    if not stages or len(stages) != len(doc['stages']) or used != set(tasks) - {sid}:
+    if not stages or len(stages) != len(doc['stages']) or used | set(output_stages(doc)) != set(tasks):
         raise ValueError('unused stage or missing result')
     if plans or any(len(s['patches']) > 64 for s in steps):
         # Host must dispatch these separately after converting the preceding output.
@@ -88,7 +97,7 @@ def verify(root):
         raise ValueError('unsafe checksums')
     actual = dict(metadata.files(root))
     pinned = {}
-    for line in sums.read_text().splitlines():
+    for line in sums.read_text(encoding='utf-8').splitlines():
         sha, sep, name = line.partition('  ')
         if not sep or not re.fullmatch('[0-9a-f]{64}', sha) or name in pinned:
             raise ValueError('bad checksum format')

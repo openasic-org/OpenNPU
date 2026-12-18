@@ -7,7 +7,7 @@ REPO_ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd -P)"
 PYTHON="${PYTHON:-python3}"
 VERSION="${VERSION:-v1.0.0}"
 AUTHOR_NAME="${AUTHOR_NAME:-Yanxi Lin}"
-AUTHOR_EMAIL="${AUTHOR_EMAIL:-linyx0714@gmail.com}"
+AUTHOR_EMAIL="${AUTHOR_EMAIL:-yanxi-lin@users.noreply.github.com}"
 OUT_DIR=""
 ASSETS_DIR=""
 

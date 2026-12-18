@@ -24,7 +24,7 @@ tags:
 
 # OpenNPU v1.0 — Prebuilt ZCU102 Hardware & Model Packs
 
-Jointly developed by **VIPLAB (Fudan University) & StarSilicon** (Lead Author: Yanxi Lin `<linyx0714@gmail.com>`).
+Jointly developed by **VIPLAB (Fudan University) & StarSilicon** (Lead Author: [Yanxi Lin](https://github.com/yanxi-lin)).
 
 This dataset hosts the silicon-verified prebuilt model packs and FPGA bitstream bundle for **OpenNPU v1.0** on the Xilinx ZCU102 (`XCZU9EG`, 139.986 MHz shell / 279.972 MHz matrix, 6x 128-bit 40-bit AXI4 ports). Total unpacked payload: **5.11 GB (4.76 GiB)** across 7 packs.
 

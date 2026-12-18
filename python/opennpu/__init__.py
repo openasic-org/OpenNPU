@@ -1,6 +1,6 @@
 """OpenNPU host compilation and ZCU102 deployment."""
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 from .api import compile_model, run_bundle, verify_bundle
 

@@ -417,6 +417,7 @@ def compile_frontend_graph(
 
     if r4_jointslim:
         from opennpu.lowering.adjacent_rope_graph import AdjacentRoPEOp
+        from opennpu.lowering.templates import PROFILE as JOINTSLIM_PROFILE
         ops = []
         for op in canonical.graph.ops:
             if isinstance(op, AdjacentRoPEOp):
@@ -429,7 +430,7 @@ def compile_frontend_graph(
                 raw = tuple(np.ascontiguousarray(fgraph.constants[n],dtype='<f4').tobytes() for n in names)
                 if raw != tuple(canonical.bindings[n] for n in names):
                     raise UnsupportedGraph('jointslim coefficient bindings changed')
-                op = replace(op, jointslim_pairs=raw)
+                op = replace(op, static_pairs=raw, static_profile=JOINTSLIM_PROFILE)
             ops.append(op)
         canonical.graph = replace(canonical.graph, ops=tuple(ops))
 
@@ -864,7 +865,7 @@ def compile_frontend_graph(
                 elif isinstance(op, VpuUnaryOp):
                     s_dv = ensure_ddr(op.inputs[0])
                     pages_ll, out_dv, meta = lower_vpu_unary(
-                        op, src_val=s_dv, storage=storage,
+                        op, src_val=s_dv, storage=storage, producer_page=all_pages[-1] if all_pages else (),
                     )
                 elif isinstance(op, RowArgMaxOp):
                     s_dv = ensure_ddr(op.inputs[0])

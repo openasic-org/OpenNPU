@@ -23,7 +23,7 @@
     "dsp": 342
   },
   "receipt_path": "receipts/wholenet_mamba2_370m.json",
-  "receipt_sha256": "16ebc8474b49b02f76f2dbe8cd3c3ea05412d30464708210f95aa6064a8d4980",
+  "receipt_sha256": "4511ee9ffcc49b9c06261d4e92ff8ae5a1f9f11da0db7495738f3794ed319531",
   "receipt_recompute": {
     "mode": "wholenet_cycles"
   },

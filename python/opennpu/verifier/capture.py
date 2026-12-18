@@ -6,6 +6,7 @@ import subprocess
 import os
 import tempfile
 
+from opennpu.bundle import output_stages
 from opennpu.frontend.reference import NumericalMismatch, Reference
 
 
@@ -46,12 +47,13 @@ def _compare(bundles, executable, digest, observations, policy):
         pack_input_for_slot, unpack_output_bytes, sha256_file)
     result = {}
     for name, folder in bundles.items():
-        doc=json.loads((folder/'bundle_manifest.json').read_text())
+        doc=json.loads((folder/'bundle_manifest.json').read_text(encoding='utf-8'))
+        outputs = output_stages(doc)
         captures={}
         references={}
         rows=[]
         for i, (path, entry) in enumerate(zip(doc['stages'], doc['bindings'], strict=True)):
-            task=json.loads((folder/path).read_text())
+            task=json.loads((folder/path).read_text(encoding='utf-8'))
             image=bytearray((folder/path).with_name('image.bin').read_bytes())
             if hashlib.sha256(image).hexdigest()!=task['image_sha256']:
                 raise ValueError('image changed')
@@ -72,7 +74,7 @@ def _compare(bundles, executable, digest, observations, policy):
                 init=Path(tmp)/'initial.mem'
                 raw=Path(tmp)/'capture.mem'
                 image.extend(bytes(-len(image)%16))
-                with init.open('w') as out:
+                with init.open('w', encoding='utf-8') as out:
                     out.writelines(image[i:i+16][::-1].hex()+'\n' for i in range(0,len(image),16))
                 cmd=[executable,f'+ddr={init}', f'+text_capture={raw}',
                      f"+text_tag={task['task_tag']}", f"+text_table={task['table']:x}",
@@ -82,7 +84,7 @@ def _compare(bundles, executable, digest, observations, policy):
                      '+out1=0','+bytes1=0','+out2=0','+bytes2=0','+opennpu_r_delay=16','+opennpu_b_delay=12']
                 if sha256_file(executable) != digest:
                     raise RuntimeError('testbench identity changed')
-                proc=subprocess.run(cmd,check=True,cwd=tmp,capture_output=True,text=True,timeout=90)
+                proc=subprocess.run(cmd,check=True,cwd=tmp,capture_output=True,encoding='utf-8',timeout=90)
                 counts=parse_verilator_stdout(proc.stdout,proc.stderr,expected_tag=task['task_tag'],
                     expected_records=task['records'],expected_pages=task['pages'])
                 data=parse_verilator_capture(raw,task['output'],task['output_bytes'])
@@ -95,14 +97,16 @@ def _compare(bundles, executable, digest, observations, policy):
             row = dict(stage=entry['stage_id'], image=task['image_sha256'], executed_image=executed,
                        output=got, bytes=len(data), expected=task['expected_sha256'],
                        cycles=counts['resolved_cycles'], **metrics)
-            if observations is not None:
-                observations[name]=(actual, expected)
             captures[entry['stage_id']]=actual
             references[entry['stage_id']]=expected
             for key in list(captures):
-                if not any(key in b['sources'].values() for b in doc['bindings'][i+1:]):
+                if key not in outputs and not any(key in b['sources'].values() for b in doc['bindings'][i+1:]):
                     del captures[key], references[key]
             rows.append(row)
+        if observations is not None:
+            observations[name] = tuple(values[outputs[0]] if len(outputs) == 1 else
+                                       tuple(values[key] for key in outputs)
+                                       for values in (captures, references))
         result[name]=rows
     measurements = [row for rows in result.values() for row in rows]
     if not measurements:

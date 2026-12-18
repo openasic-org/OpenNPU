@@ -7,10 +7,12 @@ explicit FrontendNode ops that `canonicalize_to_graph_ir` surfaces as GapDiagnos
 
 from __future__ import annotations
 
+import operator
 from typing import Any
 import numpy as np
 
-from opennpu.frontend.canonical import FrontendGraph, FrontendNode
+from opennpu.frontend.canonical import FrontendGraph, FrontendNode, contraction
+from opennpu.frontend.ops import Diagnostic
 
 
 def _tensor_shape(node) -> tuple[int, ...]:
@@ -49,13 +51,26 @@ def import_torch_module(
     example_inputs: tuple[Any, ...],
     *,
     input_names: tuple[str, ...] | None = None,
+    supported_targets: list[str] | None = None,
 ) -> tuple[FrontendGraph, dict[str, np.ndarray]]:
     """Export a PyTorch nn.Module via `torch.export.export` into FrontendGraph + numpy inputs."""
     import torch
     import torch.fx as fx
 
+    # Preserve the caller's weights. Export low precision checkpoints with
+    # FP32 examples before applying the requested device precision.
+    if any(t.dtype in (torch.float16, torch.bfloat16)
+           for t in (*module.parameters(), *module.buffers())):
+        import copy
+        module = copy.deepcopy(module).float()
+        example_inputs = tuple(t.float() if t.is_floating_point() else t for t in example_inputs)
     module.eval()
     exported = torch.export.export(module, example_inputs)
+    if supported_targets is not None:
+        bad = [dict(node=n.name, op=str(n.target)) for n in exported.graph.nodes
+               if n.op == 'call_function' and str(n.target) not in supported_targets]
+        if bad:
+            raise Diagnostic(frontend='torch', unsupported=bad, supported=supported_targets)
     sig = exported.graph_signature
     state_dict = exported.state_dict
     constants_dict = exported.constants
@@ -79,7 +94,10 @@ def import_torch_module(
             t = state_dict[param_map[name]].detach().cpu().float().numpy()
             constants[name] = np.ascontiguousarray(t, dtype='<f4')
         elif name in buf_map:
-            t = state_dict[buf_map[name]].detach().cpu().float().numpy()
+            key = buf_map[name]
+            # Export stores nonpersistent buffers with lifted constants.
+            buffer = state_dict[key] if key in state_dict else constants_dict[key]
+            t = buffer.detach().cpu().float().numpy()
             constants[name] = np.ascontiguousarray(t, dtype='<f4')
         elif name in const_map:
             t = constants_dict[const_map[name]].detach().cpu().float().numpy()
@@ -103,7 +121,7 @@ def import_torch_module(
     }
 
     nodes: list[FrontendNode] = []
-    output_name = None
+    outputs = ()
     # Track tuple-returning split/chunk nodes so subsequent `operator.getitem` expands cleanly to `slice`
     split_specs: dict[str, tuple[str, int, list[tuple[int, int]]]] = {}
     used_torch_names: set[str] = (
@@ -126,14 +144,11 @@ def import_torch_module(
             continue
         if node.op == 'output':
             outs = node.args[0]
-            if isinstance(outs, (tuple, list)):
-                if len(outs) != 1 or not isinstance(outs[0], fx.Node):
-                    raise ValueError('Expected a single tensor output from exported PyTorch module')
-                output_name = outs[0].name
-            elif isinstance(outs, fx.Node):
-                output_name = outs.name
-            else:
-                raise ValueError(f'Unsupported FX output format: {outs!r}')
+            if isinstance(outs, fx.Node):
+                outs = (outs,)
+            if not outs or not all(isinstance(v, fx.Node) for v in outs):
+                raise ValueError('Expected tensor outputs from exported PyTorch module')
+            outputs = tuple(v.name for v in outs)
             continue
         if node.op != 'call_function':
             nodes.append(FrontendNode(f'fx.{node.op}', (), node.name, (), 'fp32'))
@@ -186,7 +201,7 @@ def import_torch_module(
             split_specs[out] = (src_n, dim, ranges)
             continue
 
-        if tgt == 'aten.max_pool2d_with_indices.default':
+        if tgt in ('aten.max_pool2d_with_indices.default', 'aten.adaptive_max_pool2d.default'):
             v_meta = node.meta.get('val')
             if isinstance(v_meta, (tuple, list)) and v_meta and hasattr(v_meta[0], 'shape'):
                 shape = tuple(int(d) for d in v_meta[0].shape)
@@ -263,16 +278,62 @@ def import_torch_module(
         elif tgt == 'aten.pow.Tensor_Scalar':
             nodes.append(FrontendNode('pow', (node.args[0].name,), out, shape, dtype,
                                       attrs={'exponent': float(node.args[1])}))
-        elif tgt == 'aten.mean.dim':
-            dims = list(node.args[1]) if len(node.args) >= 2 else [-1]
+        elif tgt in ('aten.sin.default', 'aten.cos.default', 'aten.round.default',
+                     'aten.floor.default', 'aten.ceil.default'):
+            nodes.append(FrontendNode(tgt.split('.')[1], (node.args[0].name,), out, shape, dtype))
+        elif tgt == 'aten.einsum.default':
+            args = tuple(v.name for v in node.args[1])
+            nodes.append(contraction(node.args[0], args, out, shape, shapes, constants))
+        elif tgt == 'aten.embedding.default':
+            w, ids = (v.name for v in node.args[:2])
+            if ids not in constants or w not in constants:
+                raise Diagnostic(frontend='torch', op=tgt, reason='Embedding requires static table and token IDs')
+            idx = constants[ids].astype(np.int64)
+            if np.any(idx < 0) or np.any(idx >= len(constants[w])):
+                raise ValueError('Embedding index out of range')
+            constants[out] = constants[w][idx]
+        elif tgt in ('aten.var.dim', 'aten.std.dim', 'aten.var.correction', 'aten.std.correction'):
+            dims = node.args[1] if len(node.args) > 1 else None
+            if not dims:
+                raise ValueError('Variance requires explicit reduction axes')
+            correction = (int(node.args[2]) if tgt.endswith('.dim') and len(node.args) > 2
+                          else node.kwargs.get('correction', 1))
+            nodes.append(FrontendNode(tgt.split('.')[1], (node.args[0].name,), out, shape, dtype,
+                                      attrs={'dims': dims, 'correction': correction}))
+        elif tgt in ('aten.avg_pool1d.default', 'aten.max_pool1d.default'):
+            x = node.args[0].name
+            avg = tgt == 'aten.avg_pool1d.default'
+            k = node.args[1][0]
+            st = node.args[2][0] if len(node.args) > 2 and node.args[2] else k
+            pad = node.args[3][0] if len(node.args) > 3 else 0
+            dil = node.args[4][0] if not avg and len(node.args) > 4 else 1
+            ceil_index = 4 if avg else 5
+            if ((len(node.args) > ceil_index and node.args[ceil_index])
+                    or (avg and pad and len(node.args) > 5 and not node.args[5])):
+                raise ValueError('Pool1d requires floor mode and fixed window divisor')
+            nodes.append(FrontendNode('avgpool1d' if avg else 'maxpool1d', (x,), out, shape, dtype,
+                                      attrs=dict(input_hw=(shapes[x][2], 1), kernel=(k, 1), stride=(st, 1),
+                                                 padding=(pad, 0, pad, 0), dilation=(dil, 1))))
+        elif tgt == 'aten.conv_transpose2d.input':
+            x, w = node.args[:2]
+            args = (x.name, w.name)
+            if len(node.args) > 2 and node.args[2] is not None:
+                args += (node.args[2].name,)
+            defaults = ((1, 1), (0, 0), (0, 0), 1, (1, 1))
+            options = node.args[3:]
+            stride, pad, extra, groups, dil = options + defaults[len(options):]
+            nodes.append(FrontendNode('conv_transpose2d', args, out, shape, dtype, attrs=dict(
+                stride=stride, padding=tuple(pad) * 2, extra=extra, groups=groups, dilation=dil)))
+        elif tgt in ('aten.upsample_bilinear2d.vec', 'aten.upsample_bilinear2d.default'):
+            scales = node.args[3] if tgt.endswith('.vec') and len(node.args) > 3 else node.args[3:]
+            nodes.append(FrontendNode('bilinear', (node.args[0].name,), out, shape, dtype,
+                                      attrs=dict(align_corners=node.args[2], scales=scales)))
+        elif tgt in ('aten.mean.dim', 'aten.sum.dim_IntList'):
+            x = node.args[0].name
+            dims = node.args[1] if len(node.args) > 1 else None
             keepdim = bool(node.args[2]) if len(node.args) >= 3 else False
-            nodes.append(FrontendNode('mean', (node.args[0].name,), out, shape, dtype,
-                                      attrs={'dims': dims, 'keepdim': keepdim}))
-        elif tgt == 'aten.sum.dim_IntList':
-            dims = list(node.args[1]) if len(node.args) >= 2 and node.args[1] is not None else [-1]
-            keepdim = bool(node.args[2]) if len(node.args) >= 3 else False
-            nodes.append(FrontendNode('sum', (node.args[0].name,), out, shape, dtype,
-                                      attrs={'dims': dims, 'keepdim': keepdim}))
+            nodes.append(FrontendNode(tgt.split('.')[1], (x,), out, shape, dtype,
+                                      attrs={'dims': list(dims or range(len(shapes[x]))), 'keepdim': keepdim}))
         elif tgt in ('aten.abs.default', 'aten.reciprocal.default'):
             nodes.append(FrontendNode(tgt.split('.')[1], (node.args[0].name,), out, shape, dtype))
         elif tgt == 'aten.repeat_interleave.self_int':
@@ -375,25 +436,28 @@ def import_torch_module(
                 }))
             else:
                 nodes.append(FrontendNode(tgt, (x_n,), out, shape, dtype, attrs=dict(node.kwargs)))
-        elif tgt in ('aten.adaptive_avg_pool2d.default', 'aten._adaptive_avg_pool2d.default'):
-            x_n = node.args[0].name
-            in_sh = shapes[x_n]
-            out_hw_raw = node.args[1] if len(node.args) >= 2 else node.kwargs.get('output_size', (1, 1))
-            out_hw = tuple(int(v) for v in (out_hw_raw if isinstance(out_hw_raw, (list, tuple)) else (out_hw_raw, out_hw_raw)))
-            if len(out_hw) == 1:
-                out_hw = (out_hw[0], out_hw[0])
-            if len(in_sh) == 4 and out_hw == (1, 1):
-                nodes.append(FrontendNode('mean', (x_n,), out, shape, dtype,
+        elif tgt in ('aten.adaptive_avg_pool2d.default', 'aten._adaptive_avg_pool2d.default',
+                     'aten.adaptive_max_pool2d.default'):
+            x = node.args[0].name
+            maximum = tgt == 'aten.adaptive_max_pool2d.default'
+            if maximum and any(u.target != operator.getitem or (u.args[1] != 0 and u.users)
+                               for u in node.users):
+                raise ValueError('AdaptiveMaxPool2d indices are unsupported')
+            if len(shape) != 4:
+                raise ValueError('Adaptive pooling requires NCHW')
+            hw, out_hw = shapes[x][-2:], shape[-2:]
+            if not maximum and out_hw == (1, 1):
+                nodes.append(FrontendNode('mean', (x,), out, shape, dtype,
                                           attrs={'dims': [2, 3], 'keepdim': True}))
-            elif len(in_sh) == 4 and out_hw[0] > 0 and out_hw[1] > 0 and in_sh[2] % out_hw[0] == 0 and in_sh[3] % out_hw[1] == 0:
-                sh_a, sw_a = in_sh[2] // out_hw[0], in_sh[3] // out_hw[1]
-                nodes.append(FrontendNode('avgpool2d', (x_n,), out, shape, dtype, attrs={
-                    'input_hw': (int(in_sh[2]), int(in_sh[3])),
-                    'kernel': (sh_a, sw_a), 'stride': (sh_a, sw_a), 'padding': (0, 0, 0, 0),
-                    'count_include_pad': True,
-                }))
             else:
-                nodes.append(FrontendNode(tgt, (x_n,), out, shape, dtype, attrs=dict(node.kwargs)))
+                attrs = dict(input_hw=hw)
+                if any(i % o for i, o in zip(hw, out_hw)):
+                    attrs['adaptive'] = True
+                else:
+                    kernel = tuple(i // o for i, o in zip(hw, out_hw))
+                    attrs.update(kernel=kernel, stride=kernel)
+                nodes.append(FrontendNode('maxpool2d' if maximum else 'avgpool2d',
+                                          (x,), out, shape, dtype, attrs=attrs))
         elif tgt in ('aten.max_pool2d_with_indices.default', 'aten.max_pool2d.default'):
             x_n = node.args[0].name
             in_sh = shapes[x_n]
@@ -442,10 +506,10 @@ def import_torch_module(
                 )
             else:
                 only_val_getitem0 = True
-            if len(in_sh) == 4 and (not ceil_mode) and only_val_getitem0:
+            if len(in_sh) == 4 and only_val_getitem0:
                 nodes.append(FrontendNode('maxpool2d', (x_n,), out, val_sh, dtype, attrs={
                     'input_hw': (int(in_sh[2]), int(in_sh[3])),
-                    'kernel': ks, 'stride': st, 'padding': pad4, 'dilation': dil,
+                    'kernel': ks, 'stride': st, 'padding': pad4, 'dilation': dil, 'ceil_mode': ceil_mode,
                 }))
             else:
                 nodes.append(FrontendNode(tgt, (x_n,), out, val_sh, dtype, attrs=dict(node.kwargs)))
@@ -461,10 +525,55 @@ def import_torch_module(
             nodes.append(FrontendNode('hardswish', (node.args[0].name,), out, shape, dtype))
         elif tgt == 'aten.mish.default':
             nodes.append(FrontendNode('mish', (node.args[0].name,), out, shape, dtype))
-        elif tgt == 'aten.argmax.default':
-            dim_arg = int(node.args[1]) if len(node.args) >= 2 and node.args[1] is not None else -1
+        elif tgt in ('aten.log_sigmoid.default', 'aten.log_softmax.int',
+                     'aten.elu.default', 'aten.selu.default', 'aten.celu.default', 'aten.hardshrink.default'):
+            op = tgt.split('.')[1]
+            attrs = {}
+            if op == 'log_softmax':
+                attrs['dim'] = int(node.args[1])
+            elif op in ('elu', 'celu', 'hardshrink'):
+                attrs['alpha'] = float(node.args[1] if len(node.args) > 1 else (0.5 if op == 'hardshrink' else 1))
+                if op == 'elu' and any(v != 1 for v in node.args[2:]):
+                    raise Diagnostic(frontend='torch', op=tgt, reason='ELU requires unit scale and input scale')
+            nodes.append(FrontendNode(op, (node.args[0].name,), out, shape, dtype, attrs))
+        elif tgt in ('aten.ones.default', 'aten.zeros.default', 'aten.full.default'):
+            fill = node.args[1] if tgt == 'aten.full.default' else int(tgt == 'aten.ones.default')
+            constants[out] = np.full(shape, fill, dtype=np.bool_ if node.kwargs.get('dtype') == torch.bool else '<f4')
+        elif tgt in ('aten.triu.default', 'aten.tril.default'):
+            k = int(node.args[1]) if len(node.args) > 1 else 0
+            x = node.args[0].name
+            upper = tgt == 'aten.triu.default'
+            if x in constants:
+                constants[out] = (np.triu if upper else np.tril)(constants[x], k)
+            else:
+                nodes.append(FrontendNode('trilu', (x,), out, shape, dtype, dict(upper=upper, k=k)))
+        elif tgt in ('aten.where.self', 'aten.where.ScalarOther', 'aten.where.ScalarSelf',
+                     'aten.masked_fill.Scalar', 'aten.masked_fill.Tensor'):
+            mask, yes, no = node.args if tgt.startswith('aten.where') else (node.args[1], node.args[2], node.args[0])
+            if mask.name not in constants:
+                raise Diagnostic(frontend='torch', op=tgt, reason='Where requires a static boolean mask')
+            args = [mask.name]
+            for value in (yes, no):
+                if isinstance(value, fx.Node):
+                    args.append(value.name)
+                else:
+                    name = _fresh_torch(out + '_fill')
+                    constants[name] = np.asarray(value, dtype='<f4')
+                    args.append(name)
+            nodes.append(FrontendNode('where', tuple(args), out, shape, dtype))
+        elif tgt == 'aten.prelu.default':
+            slope = node.args[1].name
+            if slope not in constants:
+                raise Diagnostic(frontend='torch', op=tgt, reason='PReLU requires constant slopes')
+            param = _fresh_torch(out + '_slope')
+            constants[param] = constants[slope].reshape((1, -1) + (1,) * (len(shape) - 2))
+            nodes.append(FrontendNode('prelu', (node.args[0].name, param), out, shape, dtype))
+        elif tgt in ('aten.argmax.default', 'aten.argmin.default'):
+            if len(node.args) < 2 or node.args[1] is None:
+                raise Diagnostic(frontend='torch', op=tgt, reason='Index reductions require an explicit last axis')
+            dim_arg = int(node.args[1])
             keepdim = bool(node.args[2]) if len(node.args) >= 3 else False
-            nodes.append(FrontendNode('argmax', (node.args[0].name,), out, shape, dtype,
+            nodes.append(FrontendNode(tgt.split('.')[1], (node.args[0].name,), out, shape, 'u32',
                                       attrs={'dim': dim_arg, 'keepdim': keepdim}))
         elif tgt == 'aten.gelu.default':
             approx = node.kwargs.get('approximate', 'none')
@@ -500,13 +609,24 @@ def import_torch_module(
             w_n = node.args[2].name if len(node.args) >= 3 and isinstance(node.args[2], fx.Node) else None
             eps = float(node.args[3]) if len(node.args) >= 4 and node.args[3] is not None else 1e-6
             nodes.append(FrontendNode('rmsnorm', (x_n, w_n), out, shape, dtype, attrs={'epsilon': eps}))
-        elif tgt == 'aten.group_norm.default':
-            x_n = node.args[0].name
-            groups = int(node.args[1])
-            w_n = node.args[2].name
-            b_n = node.args[3].name
-            eps = float(node.args[4]) if len(node.args) >= 5 else 1e-5
-            nodes.append(FrontendNode('groupnorm', (x_n, w_n, b_n), out, shape, dtype,
+        elif tgt in ('aten.group_norm.default', 'aten.instance_norm.default'):
+            # Instance normalization uses one group per channel.
+            instance = tgt == 'aten.instance_norm.default'
+            if instance and (len(shape) != 4 or shape[0] != 1 or (len(node.args) > 5 and not node.args[5])):
+                raise Diagnostic(frontend='torch', op=tgt,
+                                 reason='InstanceNorm requires a batch-one image and input statistics')
+            groups = shape[1] if instance else int(node.args[1])
+            eps_index = 7 if instance else 4
+            eps = float(node.args[eps_index]) if len(node.args) > eps_index else 1e-5
+            args = [node.args[0].name]
+            for i, fill in enumerate((1., 0.), start=1 if instance else 2):
+                if i < len(node.args) and node.args[i] is not None:
+                    args.append(node.args[i].name)
+                else:
+                    name = _fresh_torch(f'{out}_affine_{i}')
+                    constants[name] = np.full(shape[1], fill, dtype=np.float32)
+                    args.append(name)
+            nodes.append(FrontendNode('groupnorm', tuple(args), out, shape, dtype,
                                       attrs={'groups': groups, 'epsilon': eps}))
         elif tgt in ('aten.softmax.int', 'aten._softmax.default'):
             dim = int(node.args[1])
@@ -555,7 +675,10 @@ def import_torch_module(
         elif tgt == 'aten.cat.default':
             tensors = tuple(t.name for t in node.args[0])
             dim = int(node.args[1]) if len(node.args) >= 2 else 0
-            nodes.append(FrontendNode('cat', tensors, out, shape, dtype, attrs={'dim': dim}))
+            if all(t in constants for t in tensors):
+                constants[out] = np.concatenate([constants[t] for t in tensors], axis=dim)
+            else:
+                nodes.append(FrontendNode('cat', tensors, out, shape, dtype, attrs={'dim': dim}))
         elif tgt == 'aten.stack.default':
             tensors = tuple(t.name for t in node.args[0])
             dim = int(node.args[1]) if len(node.args) >= 2 else 0
@@ -593,7 +716,9 @@ def import_torch_module(
                                           attrs={'dim': dim, 'start': st_i, 'end': en_i, 'step': 1}))
             elif idx == 0 and any(nd.output == src_tuple and nd.op == 'maxpool2d' for nd in nodes):
                 # `aten.max_pool2d_with_indices` returns `(values, indices)`; `[0]` is the pooled tensor!
-                nodes.append(FrontendNode('view', (src_tuple,), out, shape, dtype))
+                if any(u is not node and u.users for u in node.args[0].users):
+                    raise ValueError('MaxPool supports only its values output')
+                next(nd for nd in nodes if nd.output == src_tuple).output = out
             else:
                 nodes.append(FrontendNode('getitem', (src_tuple,), out, shape, dtype, attrs={'index': idx}))
         elif tgt == 'aten.scaled_dot_product_attention.default':
@@ -661,18 +786,21 @@ def import_torch_module(
                 'dilation': dil,
                 'groups': groups,
             }))
-        elif tgt == 'aten.conv2d.default':
+        elif tgt in ('aten.conv2d.default', 'aten.conv2d.padding'):
             x_n = node.args[0].name
             w_n = node.args[1].name
             b_n = node.args[2].name if len(node.args) >= 3 and isinstance(node.args[2], fx.Node) else None
             stride = tuple(int(v) for v in (node.args[3] if len(node.args) >= 4 else (1, 1)))
-            pad = tuple(int(v) for v in (node.args[4] if len(node.args) >= 5 else (0, 0)))
+            pad = node.args[4] if len(node.args) >= 5 else (0, 0)
             dil = tuple(int(v) for v in (node.args[5] if len(node.args) >= 6 else (1, 1)))
             groups = int(node.args[6]) if len(node.args) >= 7 else 1
-            if len(pad) == 2:
-                pad4 = (pad[0], pad[1], pad[0], pad[1])
+            if pad == 'same':
+                ph, pw = ((k - 1) * d for k, d in zip(shapes[w_n][-2:], dil))
+                pad4 = (ph // 2, pw // 2, ph - ph // 2, pw - pw // 2)
+            elif pad == 'valid':
+                pad4 = (0, 0, 0, 0)
             else:
-                pad4 = pad
+                pad4 = tuple(pad) * 2 if len(pad) == 2 else tuple(pad)
             in_shape = shapes[x_n]
             inps = (x_n, w_n, b_n) if b_n is not None else (x_n, w_n)
             nodes.append(FrontendNode('conv2d', inps, out, shape, dtype, attrs={
@@ -699,6 +827,18 @@ def import_torch_module(
                                           attrs={'input_hw': input_hw, 'scale_hw': inferred}))
             else:
                 nodes.append(FrontendNode(tgt, (x,), out, shape, dtype))
+        elif tgt == 'aten.pixel_shuffle.default':
+            nodes.append(FrontendNode('pixel_shuffle', (node.args[0].name,), out, shape, dtype,
+                                      dict(scale=int(node.args[1]))))
+        elif tgt in ('aten.pad.default', 'aten.constant_pad_nd.default'):
+            pads = tuple(map(int, node.args[1]))
+            if tgt == 'aten.pad.default' and len(node.args) > 2 and node.args[2] != 'constant':
+                raise Diagnostic(frontend='torch', op=tgt, reason='Only constant padding is supported')
+            value_idx = 3 if tgt == 'aten.pad.default' else 2
+            value = float(node.args[value_idx] or 0.) if len(node.args) > value_idx else 0.
+            pairs = list(zip(pads[::2], pads[1::2]))[::-1]
+            nodes.append(FrontendNode('pad', (node.args[0].name,), out, shape, dtype,
+                                      dict(pads=[(0, 0)] * (len(shape) - len(pairs)) + pairs, value=value)))
         elif tgt == 'aten.batch_norm.default':
             x_node = node.args[0]
             x_n = x_node.name
@@ -766,6 +906,7 @@ def import_torch_module(
             arg_nodes = tuple(a.name for a in node.args if isinstance(a, fx.Node))
             nodes.append(FrontendNode(tgt, arg_nodes, out, shape, dtype, attrs=dict(node.kwargs)))
 
-    if output_name is None:
+    if not outputs:
         raise ValueError('Exported PyTorch graph has no output node')
-    return FrontendGraph(inputs, constants, nodes, output_name, source_frontend='torch.export'), runtime_inputs
+    return FrontendGraph(inputs, constants, nodes, outputs[0], source_frontend='torch.export',
+                         extra_outputs=outputs[1:]), runtime_inputs

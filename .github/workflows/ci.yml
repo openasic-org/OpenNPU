@@ -34,3 +34,25 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -t . -v
       - name: Verify Pareto leaderboard and docs static site
         run: make docs
+
+  visitor-rtl:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare the documented in-tree environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator device-tree-compiler
+          python3 -m venv .venv
+          .venv/bin/python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          .venv/bin/python -m pip install -e . onnx==1.17.0 numpy
+          touch SHA256SUMS
+      - name: Check visitor files and compare RTL with PyTorch
+        run: |
+          make sim JOBS=2
+          OPENNPU_SIM="$PWD/rtl/sim/build/opennpu_sim" .venv/bin/python -B -m unittest -v \
+            tests.release.test_cleanroom_hygiene \
+            tests.unit.test_layout_and_activations.ModelTests.test_numeric_boundaries

@@ -33,7 +33,7 @@ def build() -> tuple[dict, str]:
         for o in entries:
             if o["id"] == e["id"]:
                 continue
-            if o["family"] == e["family"] and o["throughput_unit"] == e["throughput_unit"]:
+            if all(o[k] == e[k] for k in ("family", "throughput_unit", "scope_type")):
                 if (o["throughput_value"] >= e["throughput_value"]
                         and o["model_families_supported"] >= e["model_families_supported"]
                         and o["resources"]["lut"] <= e["resources"]["lut"]
@@ -70,8 +70,8 @@ def build() -> tuple[dict, str]:
         )
     md.extend([
         "",
-        "> **Scope Note**: Tier-2 entries are deterministically recomputed from raw ZCU102 silicon receipts in `benchmarks/receipts/`. "
-        "Tier-4 entries are peer-reviewed published paper anchors shown for reference.",
+        "> **Scope Note**: Tier-2 rates use receipt cycles and submitted clocks. Power and resources are reported by submitters. Receipts live in `benchmarks/receipts/`. "
+        "Tier-4 rows cite literature. Compare like scopes and units only.",
         "",
     ])
     return payload, "\n".join(md)

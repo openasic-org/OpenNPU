@@ -70,7 +70,7 @@ selection and the binary verifier can still reject the graph.
 * `w4g32` sets `weight_quant=w4_g32` for eligible constant projections with groups of 32.
   Inspect the stage precision, record histogram and image before attributing a speedup.
   The task's legacy numeric contract string alone cannot prove quantization.
-* Supply bounded, static shapes and a single output. Live patching uses FP32 or BF16
+* Supply bounded, static shapes and tensor outputs. Live patching uses FP32 or BF16
   slots with explicit matrix, NCT, NCHW or trailing-feature layout rules. Weights are
   initializers. Only identity casts, Identity and inference Dropout can be aliases.
   TopK, split, normalization, convolution, attention and pooling have attribute,

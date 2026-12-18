@@ -678,6 +678,13 @@ def unpack_output_bytes(raw_bytes: bytes, task: dict[str, Any]) -> np.ndarray:
     if len(raw_bytes) != expected_bytes:
         raise ValueError(f'Output byte length mismatch: got {len(raw_bytes)}, expected {expected_bytes}')
     dtype = task.get('output_dtype')
+    if dtype == 'u32':
+        # Each Top1 record contains the winning index, value and two reserved words.
+        logical = _req_int_list(task.get('logical_output_shape'), 'logical_output_shape', non_empty=True, min_val=1)
+        rows = math.prod(logical)
+        if task.get('physical_output_shape') != [rows, 4] or len(raw_bytes) != rows * 16:
+            raise ValueError('Invalid row index output layout')
+        return np.frombuffer(raw_bytes, dtype='<u4').reshape(rows, 4)[:, 0].astype(np.int64).reshape(logical)
     if dtype not in ('fp32', 'bf16'):
         raise ValueError(f'Unsupported output_dtype: {dtype!r}')
     log_shape = _req_int_list(task.get('logical_output_shape'), 'logical_output_shape', non_empty=True, min_val=1)
@@ -691,7 +698,12 @@ def unpack_output_bytes(raw_bytes: bytes, task: dict[str, Any]) -> np.ndarray:
     # Strict explicit physical->logical conversion (reject ambiguous 4D physical shapes!)
     if len(phys_shape) != 2:
         raise ValueError(f'Unsupported non-2D physical_output_shape: {phys_shape} (logical={log_shape})')
-    if 'output_layout' in task:
+    if task.get('output_layout') == 'column':
+        if (len(log_shape) > 3 or 'spatial_output_shape' in task
+                or math.prod(log_shape) != phys_shape[0]):
+            raise ValueError(f'Invalid reduced column layout {log_shape} for {phys_shape}')
+        out = np.ascontiguousarray(phys[:, 0].reshape(log_shape), dtype=np.float32)
+    elif 'output_layout' in task:
         if (task['output_layout'] != 'rows' or len(log_shape) < 4 or 'spatial_output_shape' in task
                 or math.prod(log_shape[:-1]) != phys_shape[0] or log_shape[-1] > phys_shape[1]):
             raise ValueError(f'Invalid row-major output layout {log_shape} for {phys_shape}')
