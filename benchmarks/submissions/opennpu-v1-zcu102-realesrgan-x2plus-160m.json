@@ -1,0 +1,34 @@
+{
+  "schema_version": "opennpu.benchmark.v1",
+  "id": "opennpu-v1-zcu102-realesrgan-x2plus-160m",
+  "design_name": "OpenNPU v1.0 (160 MHz)",
+  "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+  "board": "ZCU102",
+  "fpga_part": "xczu9eg-ffvb1156-2-e",
+  "evidence_tier": "Tier-2",
+  "single_bitstream_general": true,
+  "model_families_supported": 13,
+  "workload": "Real-ESRGAN x2plus (71-stage RRDB 32->64 tile, 160 MHz)",
+  "family": "CNN",
+  "precision": "BF16",
+  "scope_type": "whole_network_silicon",
+  "clock_mhz": 159.984008,
+  "throughput_value": 12.35,
+  "throughput_unit": "FPS",
+  "latency_ms": 80.98,
+  "board_power_w": 4.54,
+  "resources": {
+    "lut": 201182,
+    "bram36": 637.5,
+    "dsp": 342
+  },
+  "receipt_path": "receipts/wholenet_realesrgan_x2plus_160m.json",
+  "receipt_sha256": "e00a8587ab5011252edb3708f0a2cce10f06597e46cf3c8a965674c183ee2948",
+  "receipt_recompute": {
+    "mode": "wholenet_cycles"
+  },
+  "source_url": null,
+  "repro_command": null,
+  "citation": null,
+  "notes": "23-block RRDBNet super-resolution on 160/320 MHz bitstream; PSNR 59.24 dB vs PyTorch FP32, 1.126x PL speedup vs 140 MHz, bit-exact to Verilator RTL."
+}

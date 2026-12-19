@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Explore the OpenNPU FPGA architecture, ZCU102 measurements and open Pareto leaderboard from VIPLAB, Fudan University and StarSilicon.">
-<title>OpenNPU v1.0 · FPGA architecture and ZCU102 Pareto leaderboard</title>
+<title>OpenNPU v1.1 · FPGA architecture and ZCU102 Pareto leaderboard</title>
 <link rel="icon" href="assets/opennpu_logo_512.png">
 <link rel="stylesheet" href="edition.css">
 </head>
@@ -40,7 +40,7 @@
   </figure>
 </div>
 <div class="stats">
-  <div><strong>139.986 / 279.972 <i>MHz</i></strong><span data-en="Shell and matrix clocks" data-zh="控制域与矩阵域时钟">Shell and matrix clocks</span></div>
+  <div><strong>140 / 160 <i>MHz</i></strong><span data-en="Dual-freq shell (280 / 320 MHz matrix)" data-zh="双频控制域（矩阵域 280 / 320 MHz）">Dual-freq shell (280 / 320 MHz matrix)</span></div>
   <div><strong>342 / 2,520 <i>DSP</i></strong><span data-en="13.57% of XCZU9EG DSPs" data-zh="XCZU9EG 的 DSP 占用率为 13.57%">13.57% of XCZU9EG DSPs</span></div>
   <div><strong>33.7 / 115.1 <i>tok/s</i></strong><span data-en="Qwen3-0.6B / SmolVLM2 · projections¹" data-zh="Qwen3-0.6B / SmolVLM2 · 逐层投影¹">Qwen3-0.6B / SmolVLM2 · projections¹</span></div>
   <div><strong>4.25–5.05 <i>W</i></strong><span data-en="Board power across 18 rails" data-zh="18 路 INA226 整板实测功耗">Board power across 18 rails</span></div>
@@ -226,6 +226,11 @@ const names = {
   "opennpu-v1-zcu102-resnet18":["ResNet-18","ResNet-18，10 阶段 ImageNet 整网","ZCU102 运行 10 阶段真实权重整网，ImageNet 首选类别完全一致。"],
   "opennpu-v1-zcu102-mamba2-370m":["Mamba-2 370M","Mamba-2 370M，145 阶段状态空间模型","使用同一冻结比特流，完成 145 阶段真实权重整网执行。"],
   "opennpu-v1-zcu102-visage-all77":["Visage-Image","Visage-Image all-77（107 次派发，256×256）","文本 + 单步条件 DiT + 固定潜变量 VAE 解码；张量 PSNR 59.48 dB，SSIM 0.9996。"],
+  "opennpu-v1-zcu102-visage-all77-b13":["Visage · B13+C11","Visage-Image all-77 B13（107 次派发，140 MHz）","同一 140 MHz 比特流叠加 B13 编译器与 C11 常驻运行时：端到端耗时加速 1.925 倍、派发能耗降 36.3%，PSNR 58.93 dB。"],
+  "opennpu-v1-zcu102-resnet50-160m":["ResNet-50 · 160M","ResNet-50 B13（18 阶段 ImageNet，160 MHz）","热切换 160/320 MHz 比特流（零模型重编译），PL 加速 1.131 倍，输出与 140 MHz 及 Verilator 逐位一致。"],
+  "opennpu-v1-zcu102-clip-vit-b32-160m":["CLIP ViT-B/32 · 160M","CLIP ViT-B/32（13 阶段视觉编码器，160 MHz）","160/320 MHz 真实权重整网，PL 加速 1.140 倍，FP32 余弦相似度 0.999986，与 Verilator 逐位一致。"],
+  "opennpu-v1-zcu102-realesrgan-x2plus-160m":["Real-ESRGAN x2 · 160M","Real-ESRGAN x2plus（71 阶段 RRDB，160 MHz）","23 块 RRDBNet 超分网络 160 MHz 实测：PSNR 59.24 dB，PL 加速 1.126 倍，与 Verilator 逐位一致。"],
+  "opennpu-v1-zcu102-yolov8n-160m":["YOLOv8n · 160M","YOLOv8n COCO-80（11 阶段 320×320，160 MHz）","同一 160/320 MHz 比特流实测：纯 PL 计算 26.43 ms（37.84 FPS PL）/ 板上 warm 端到端 486.7 ms（2.06 FPS），4.56 W 18 路整板功耗，5/5 匹配（IoU ≥ 0.995，Mean IoU 0.9983），零驱逐。"],
   "ref-llamaf-zcu102-tier4":["LlamaF","TinyLlama-1.1B 贪心解码（第 256 步，文献）","Xu et al. arXiv:2409.11424v1（205 MHz，1.328 tok/s，约 4.56 W，含主机采样），请与核级投影分开比较。"]
 };
 const scope = e => ({
@@ -370,7 +375,7 @@ function language(){
   document.documentElement.lang=tr("en","zh-CN");
   el("langBtn").textContent=tr("中文","EN");
   el("langBtn").lang=tr("zh-CN","en");
-  document.title=tr("OpenNPU v1.0 · FPGA architecture and ZCU102 Pareto leaderboard","OpenNPU v1.0 · FPGA 微架构与 ZCU102 帕累托榜单");
+  document.title=tr("OpenNPU v1.1 · FPGA architecture and ZCU102 Pareto leaderboard","OpenNPU v1.1 · FPGA 微架构与 ZCU102 帕累托榜单");
   all("[data-en]").forEach(n=>n.textContent=tr(n.dataset.en,n.dataset.zh));
   all(".zoom").forEach(b=>{
     const alt=tr(b.dataset.altEn,b.dataset.altZh);

@@ -338,7 +338,10 @@ def schedule_attention_heads(heads, *, page_limit=256, service_cycles=None, shar
             fits = len(signature)*2<=page_limit
     except ValueError:
         return ()
-    if (not signature or not fits or first.layout['stripes']<2 or first.score is not None
+    single = first.layout['stripes'] == 1
+    if single and (shared_kv or resident_base is not None or first.layout['query_rows'] > 16):
+        return ()
+    if (not signature or not fits or first.score is not None
             or first.probability is not None or not uniform or not _independent_io(heads)):
         return ()
     per_page = len(heads) if shared_kv else page_limit//len(signature)
@@ -355,6 +358,16 @@ def schedule_attention_heads(heads, *, page_limit=256, service_cycles=None, shar
         best = None
         plans = (((qs,1,alt) for qs in (1,2) for alt in (False,True)) if shared_kv else
                  ((1,1,True),(1,2,False),(2,2,False),(2,2,True)))
+        # Keep up to three K/V pairs in flight so the next pack need
+        # not wait for both previous AV products. A partial final stripe
+        # reuses the paired query slots. Whole pairs can stage on both banks.
+        if not shared_kv and resident_base is None and service_cycles is None:
+            stripes = first.layout['stripes']
+            if single:
+                plans = ((2, 2, False),)
+            elif stripes <= 3:
+                slots = min(len(batch), 3)
+                plans = ((slots, slots, True),) if stripes == 2 else ((2, slots, False),)
         for qs,ws,alternate in plans:
             try:
                 cost,page = _page(batch,start,qs,ws,alternate,times,shared_kv=shared_kv)

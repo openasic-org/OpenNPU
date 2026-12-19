@@ -1203,8 +1203,9 @@ static bool same_uio_owner(const opennpu_hw_t *h) {
 static void trace_hal_phase(void *user, const char *phase);
 static void hw_close(opennpu_hw_t *h);
 
-static bool hw_open(opennpu_hw_t *h, const ggml_opennpu_config_t *cfg) {
+static bool hw_open(opennpu_hw_t *h, opennpu_backend_ctx_t *owner, const ggml_opennpu_config_t *cfg) {
     memset(h, 0, sizeof(*h));
+    h->owner                 = owner;
     h->mock                  = cfg->mock_mode;
     h->backend               = cfg->mem_backend;
     h->pa_w                  = cfg->pa_w;
@@ -2226,24 +2227,37 @@ static ggml_backend_buffer_t alloc_opennpu_buffer_ex(
                 free(ctx);
                 return NULL;
             }
-            void *va = mmap(NULL, total_map, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-            if (va == MAP_FAILED) {
-                (void)ioctl(ctx->mem_fd, OPENNPU_MEM_IOC_FREE);
-                (void)close(ctx->mem_fd);
-                free(ctx);
-                return NULL;
-            }
-            for (uint32_t i = 0U; i < num_slots; ++i) {
-                void *dst_va = (uint8_t *)va + (size_t)i * (size_t)OPENNPU_SEG_SIZE;
-                void *sm = mmap(dst_va, (size_t)OPENNPU_SEG_SIZE, PROT_READ | PROT_WRITE,
-                                MAP_SHARED | MAP_FIXED, ctx->mem_fd,
-                                (off_t)((uint64_t)i << OPENNPU_SEG_SHIFT));
-                if (sm == MAP_FAILED) {
-                    (void)munmap(va, total_map);
+            void *va = NULL;
+            if (num_slots == 1U) {
+                /* Single-slot buffer (compute, KV, fixture): direct mmap without PROT_NONE/MAP_FIXED */
+                va = mmap(NULL, (size_t)OPENNPU_SEG_SIZE, PROT_READ | PROT_WRITE,
+                          MAP_SHARED, ctx->mem_fd, 0);
+                if (va == MAP_FAILED) {
                     (void)ioctl(ctx->mem_fd, OPENNPU_MEM_IOC_FREE);
                     (void)close(ctx->mem_fd);
                     free(ctx);
                     return NULL;
+                }
+            } else {
+                va = mmap(NULL, total_map, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+                if (va == MAP_FAILED) {
+                    (void)ioctl(ctx->mem_fd, OPENNPU_MEM_IOC_FREE);
+                    (void)close(ctx->mem_fd);
+                    free(ctx);
+                    return NULL;
+                }
+                for (uint32_t i = 0U; i < num_slots; ++i) {
+                    void *dst_va = (uint8_t *)va + (size_t)i * (size_t)OPENNPU_SEG_SIZE;
+                    void *sm = mmap(dst_va, (size_t)OPENNPU_SEG_SIZE, PROT_READ | PROT_WRITE,
+                                    MAP_SHARED | MAP_FIXED, ctx->mem_fd,
+                                    (off_t)((uint64_t)i << OPENNPU_SEG_SHIFT));
+                    if (sm == MAP_FAILED || sm != dst_va) {
+                        (void)munmap(va, total_map);
+                        (void)ioctl(ctx->mem_fd, OPENNPU_MEM_IOC_FREE);
+                        (void)close(ctx->mem_fd);
+                        free(ctx);
+                        return NULL;
+                    }
                 }
             }
             ctx->base = (uint8_t *)va;
@@ -3481,13 +3495,16 @@ static opennpu_run_status_t dispatch_compiled_plan(
     opennpu_run_status_t status = OPENNPU_RUN_OK;
     bool quiescent = true;
     for (uint32_t step = 0U; step < bctx->fixture.decode_steps; ++step) {
-        /* Sync ONLY RW activation/output slots across their exact backing extent (never RO=1!) */
+        /* Sync ONLY RW activation/output slots across actual image extent (never RO=1!) */
         if (bctx->cfg.mem_backend == OPENNPU_MEM_BACKEND_DRIVER) {
+            size_t sync_limit = (meta->image_bytes < fbc->backing_size)
+                                    ? (size_t)meta->image_bytes
+                                    : fbc->backing_size;
             for (uint32_t s = 0U; s < fbc->slots.count; ++s) {
                 if ((fbc->slots.slots[s].flags & OPENNPU_SLOT_FLAG_RO) == 0U) {
                     size_t seg_start = (size_t)s << OPENNPU_SEG_SHIFT;
-                    size_t seg_len = (fbc->backing_size > seg_start)
-                                         ? (fbc->backing_size - seg_start)
+                    size_t seg_len = (sync_limit > seg_start)
+                                         ? (sync_limit - seg_start)
                                          : 0U;
                     if (seg_len > OPENNPU_SEG_SIZE) seg_len = (size_t)OPENNPU_SEG_SIZE;
                     if (seg_len > 0U &&
@@ -4252,13 +4269,12 @@ ggml_backend_t ggml_backend_opennpu_init_with_config(const ggml_opennpu_config_t
 
     bctx->telemetry.dma_quiescent = true;
     pthread_mutex_lock(&g_hw_dispatch_mutex);
-    bool opened = hw_open(&bctx->hw, &bctx->cfg);
+    bool opened = hw_open(&bctx->hw, bctx, &bctx->cfg);
     pthread_mutex_unlock(&g_hw_dispatch_mutex);
     if (!opened) {
         free(bctx);
         return NULL;
     }
-    bctx->hw.owner = bctx;
     bctx->telemetry.n_ports = bctx->hw.n_ports;
 
     ggml_backend_t be = (ggml_backend_t)calloc(1U, sizeof(*be));

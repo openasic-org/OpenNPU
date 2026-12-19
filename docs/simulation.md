@@ -4,6 +4,8 @@ Start with the bundled demo to check installation. Use Verilator when you need n
 
 ## Set up a host
 
+On Ubuntu 24.04, install Verilator `>= 5.026` (e.g. 5.054 via `veryl-lang/setup-verilator` or from source). The default `apt` version 5.020 cannot parse the SystemVerilog default input value in `opennpu_scratchpad.sv:21`.
+
 Run commands from the repository root. Use Python 3.10 or later, GNU Make, a C11/C++17 toolchain and Verilator with timing support. Linux supports the entire flow. On macOS, use native Python, Clang, GNU Make and Verilator for compilation and simulation. Use a Linux container for the Linux-specific runtime if needed. On Windows, Python compilation and strict bundle checks run in PowerShell. Use WSL2 or a Linux Docker environment for the C runtime and `make sim`. Build the simulator and run the Python capture in the same environment.
 
 ```bash
@@ -21,11 +23,17 @@ The offline demo needs no downloads after installation. Build the host runners f
 
 ```bash
 make build
-opennpu run examples/offline_demo --backend mock --out-dir build/demo
-make sim JOBS=4  # Verilator with --timing support
+open_demo_out=build/demo
+opennpu run examples/offline_demo --backend mock --out-dir "$open_demo_out"
+make sim JOBS=4  # Verilator with --timing support (frozen 140 MHz RTL)
 make -C rtl/sim lint smoke JOBS=4
 SIM=rtl/sim/build/opennpu_sim
 opennpu verify examples/offline_demo --strict --rtl "$SIM"
+
+# Optional: simulate the coexisting 160 / 320 MHz high-frequency RTL variant (rtl_160m/)
+make sim-160m JOBS=4
+make -C rtl_160m/sim lint smoke JOBS=4
+opennpu verify examples/offline_demo --strict --rtl rtl_160m/sim/build/opennpu_sim
 ```
 
 ## Release files

@@ -34,8 +34,13 @@ typedef struct {
     bool unstable_counter;
     uint32_t poison_va, poison_diag, poison_status;
     bool cached;
+    bool mmu_was_enabled;
+    bool mmu_reset_seen;
     uint32_t cached_ctx, cached_entries[256];
     uint64_t slot_table_hash;
+    bool ctx_valid[4];
+    uint64_t ctx_hash[4];
+    uint32_t ctx_entries[4][256];
     void (*trace_phase)(void *user, const char *phase);
 } opennpu_hal_t;
 
@@ -69,6 +74,11 @@ int opennpu_hal_program_mmu_ctx(opennpu_hal_t *h, const struct opennpu_slot_tabl
 int opennpu_hal_switch_ctx(opennpu_hal_t *h, uint32_t ctx);
 int opennpu_hal_disable_mmu(opennpu_hal_t *h);
 int opennpu_hal_clear_expected_fault(opennpu_hal_t *h, const opennpu_hal_result_t *r);
+/* Authorize ONE subsequent known-clean smoke task to clear sticky FIRST_ERR_DIAG (0x098)
+ * after a quiescent task-level core error (STATUS==0, MMU_STATUS==0x400, !quarantined). */
+int opennpu_hal_arm_sticky_diag_recovery(opennpu_hal_t *h, const opennpu_hal_result_t *r);
+int opennpu_hal_arm_sticky_diag_recovery_from_csr(opennpu_hal_t *h, uint32_t *out_diag,
+                                                  uint32_t *out_done_status, uint32_t *out_done_tag);
 int opennpu_hal_dispatch_once(opennpu_hal_t *h, const opennpu_hal_task_t *task, opennpu_hal_result_t *r);
 /* Explicit retry of polling only after a timeout. Keep original h/task/r. */
 int opennpu_hal_recover_once(opennpu_hal_t *h, const opennpu_hal_task_t *task, opennpu_hal_result_t *r);

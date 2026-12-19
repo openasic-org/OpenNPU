@@ -46,64 +46,29 @@ def candidates(nodes, start, stop, users):
             and nodes[start + 1].op == 'conv2d' and nodes[start + 1].inputs[0] == first.output
             and nodes[start + 1].shape[2:] == first.shape[2:]):
         return [result[0], *reversed(result[1:])]
+    # Keep a terminal projection and residual add in one stage. The
+    # small branch can have much higher relative rounding error than
+    # the sum. Prefer a cut before its activation when both fit.
+    if (stop == len(nodes) - 1 and stop in result and stop - 2 in result
+            and nodes[stop].op == 'add' and len(nodes[stop].inputs) == 2
+            and nodes[stop - 1].op == 'linear'
+            and nodes[stop - 1].output in nodes[stop].inputs
+            and nodes[stop - 2].op == 'gelu_erf'
+            and nodes[stop - 2].output == nodes[stop - 1].inputs[0]):
+        result.remove(stop - 2)
+        result.append(stop - 2)
     return result[::-1]
 
 
 def tensor_layouts(graph, nodes):
     """Carry channel order through cuts, including ambiguous square and 1x1 tensors."""
-    from opennpu.frontend.canonical import nct_layouts
+    from opennpu.frontend.canonical import image_layouts, nct_layouts
 
-    layouts = dict(graph.input_layouts)
+    layouts = image_layouts(graph, nodes)
     layouts.update(dict.fromkeys(nct_layouts(graph, nodes), 'nct'))
-    shapes = {k: shape for k, (shape, _) in graph.inputs.items()}
     for node in nodes:
-        shapes[node.output] = node.shape
-        if not node.inputs:
-            continue
-        src = node.inputs[0]
-        perm = tuple(node.attrs.get('perm', ()))
-        if layouts.get(node.output) == 'nct':
-            continue
-        if len(node.shape) == 4 and node.op in ('conv2d', 'conv_transpose2d', 'bilinear',
-                                               'maxpool2d', 'avgpool2d', 'nearest_nchw',
-                                               'groupnorm', 'pad', 'pixel_shuffle'):
-            layouts[src] = layouts[node.output] = 'nchw'
-        elif node.op in ('mean', 'sum', 'var', 'std') and len(shapes.get(src, ())) == 4 and {
-                d % 4 for d in node.attrs.get('dims', ())} == {2, 3}:
-            layouts[src] = 'nchw'
-            if len(node.shape) == 4:
-                layouts[node.output] = 'nchw'
-        elif node.op == 'linear' and node.attrs.get('from_conv2d'):
-            layouts[src] = layouts[node.output] = 'nchw'
-        elif perm in ((0, 2, 3, 1), (0, 3, 1, 2)):
-            layouts[src], layouts[node.output] = (('nchw', 'nhwc') if perm[-1] == 1
-                                                 else ('nhwc', 'nchw'))
-        elif len(node.shape) >= 4:
-            layouts[node.output] = next((layouts[x] for x in node.inputs
-                                         if x in layouts and layouts[x] != 'nct'), 'rows')
-    # A reduction or pool may be the first evidence of spatial order.
-    # Trace that constraint back through shape-preserving elementwise chains.
-    for node in reversed(nodes):
-        layout = layouts.get(node.output)
-        if layout == 'nchw' and node.op not in ('transpose', 'view', 'reshape'):
-            for src in node.inputs:
-                if shapes.get(src) == node.shape or (node.op in ('slice', 'cat')
-                                                     and len(shapes.get(src, ())) == len(node.shape)):
-                    layouts[src] = layout
-    # Last-axis slices paired with a stack or concatenation keep features contiguous.
-    feature_join = any(n.op in ('cat', 'stack') and n.attrs['dim'] in (-1, len(n.shape) - 1) for n in nodes)
-    for name, (shape, _) in graph.inputs.items():
-        if len(shape) == 4 and name not in layouts:
-            # A standalone image or channel affine has the deployment NCHW default.
-            image = all(n.op not in ('expand', 'repeat_interleave', 'attention', 'matmul', 'linear',
-                                     'layernorm', 'rmsnorm', 'sum', 'mean', 'var', 'std')
-                        and not (feature_join and n.op == 'slice' and n.attrs['dim'] in (3, -1))
-                        for n in nodes)
-            layouts[name] = 'nchw' if image else 'rows'
-    for node in nodes:
-        if (len(node.shape) == 4 and node.op != 'transpose'
-                and any(layouts.get(i) == 'nchw' for i in node.inputs)):
-            layouts[node.output] = 'nchw'
+        if len(node.shape) == 3 and node.shape[0] != 1:
+            layouts[node.output] = 'rows'
     return layouts
 
 
@@ -214,7 +179,7 @@ def compile_stages(graph, inputs, out, args, *, input_names=None):
                             raise ValueError('Inconsistent NCT output layout')
                     elif layout == 'nchw':
                         flat = [shape[2] * shape[3], shape[1]]
-                    elif len(shape) >= 4:
+                    elif len(shape) >= 4 or (len(shape) == 3 and layout == 'rows'):
                         flat = [math.prod(shape[:-1]), shape[-1]]
                         task['output_layout'] = 'rows'
                     else:

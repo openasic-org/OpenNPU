@@ -452,7 +452,22 @@ static bool ts_add_us(struct timespec ts, uint32_t us, struct timespec *out_ts) 
     return true;
 }
 
-static void record_sample_locked(opennpu_pwr_ctx_t *ctx, const struct timespec *now) {
+typedef struct {
+    bool   ok[OPENNPU_INA226_MAX_RAILS];
+    double mw[OPENNPU_INA226_MAX_RAILS];
+} rail_sweep_t;
+
+/* Perform slow sysfs/I2C rail reads WITHOUT holding ctx->mu (rail metadata is immutable after create). */
+static void sample_all_rails_unlocked(const opennpu_pwr_ctx_t *ctx, rail_sweep_t *out) {
+    for (size_t i = 0; i < ctx->rail_count; ++i) {
+        double mw = 0.0;
+        bool ok = sample_rail_mw(&ctx->rails[i], &mw) && isfinite(mw);
+        out->ok[i] = ok;
+        out->mw[i] = ok ? mw : 0.0;
+    }
+}
+
+static void record_sweep_locked(opennpu_pwr_ctx_t *ctx, const rail_sweep_t *sw, const struct timespec *now) {
     double agg_mw = 0.0;
     uint64_t agg_mask = 0;
     bool agg_complete = true;
@@ -467,8 +482,8 @@ static void record_sample_locked(opennpu_pwr_ctx_t *ctx, const struct timespec *
             agg_expected++;
         }
 
-        double mw = 0.0;
-        if (sample_rail_mw(r, &mw) && isfinite(mw)) {
+        if (sw->ok[i]) {
+            double mw = sw->mw[i];
             if (r->sample_count == 0) {
                 r->min_mw = mw;
                 r->max_mw = mw;
@@ -528,6 +543,12 @@ static void record_sample_locked(opennpu_pwr_ctx_t *ctx, const struct timespec *
     ctx->end_ts = *now;
 }
 
+static void record_sample_locked(opennpu_pwr_ctx_t *ctx, const struct timespec *now) {
+    rail_sweep_t sw;
+    sample_all_rails_unlocked(ctx, &sw);
+    record_sweep_locked(ctx, &sw, now);
+}
+
 static void *sampler_thread_fn(void *arg) {
     opennpu_pwr_ctx_t *ctx = (opennpu_pwr_ctx_t *)arg;
 
@@ -554,22 +575,34 @@ static void *sampler_thread_fn(void *arg) {
         if (ctx->stop_requested) {
             break;
         }
+        /* Release ctx->mu across slow I2C sysfs reads so stop_requested is never blocked */
+        pthread_mutex_unlock(&ctx->mu);
+        rail_sweep_t sw;
+        sample_all_rails_unlocked(ctx, &sw);
         struct timespec now;
-        if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        int clk_rc = clock_gettime(CLOCK_MONOTONIC, &now);
+        pthread_mutex_lock(&ctx->mu);
+        if (clk_rc != 0) {
             ctx->worker_error = OPENNPU_PWR_ERR_THREAD;
             goto done;
         }
-        record_sample_locked(ctx, &now);
+        record_sweep_locked(ctx, &sw, &now);
+        /* Anchor next deadline AFTER the I2C sweep completes so slow buses never spin past-due */
         base = now;
     }
 
-    /* Take closing sample on normal stop */
+    /* Take closing sample on normal stop (also outside ctx->mu for consistency) */
     {
+        pthread_mutex_unlock(&ctx->mu);
+        rail_sweep_t sw;
+        sample_all_rails_unlocked(ctx, &sw);
         struct timespec end_now;
-        if (clock_gettime(CLOCK_MONOTONIC, &end_now) != 0) {
+        int clk_rc = clock_gettime(CLOCK_MONOTONIC, &end_now);
+        pthread_mutex_lock(&ctx->mu);
+        if (clk_rc != 0) {
             ctx->worker_error = OPENNPU_PWR_ERR_THREAD;
         } else {
-            record_sample_locked(ctx, &end_now);
+            record_sweep_locked(ctx, &sw, &end_now);
         }
     }
 

@@ -1,0 +1,138 @@
+{
+  "schema": "opennpu.zcu102.yolov8n_160m_summary.v1",
+  "generated_utc": "2026-12-19T02:13:26.207684+00:00",
+  "profile": "160m",
+  "board_mhz": 159.984,
+  "bitstream_sha256": "1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd",
+  "deployment_boot_id": "b42aa6b5-8e71-44ff-94b3-1e5a8245afa4",
+  "bundle_name": "yolov8n_coco80_320",
+  "bundle_inventory_sha256": "777177f9768ef827d15895ef1521b2f6ce4a443317e13faf6f04c50539062f73",
+  "total_inferences": 15,
+  "total_dispatches": 165,
+  "total_wall_s": 16.289,
+  "resident_loads": 11,
+  "resident_hits": 154,
+  "resident_evictions": 0,
+  "peak_resident_mb": 176.0,
+  "stage_copies": 105,
+  "ina226_overall": {
+    "required_rails": 18,
+    "observed_min_rails": 18,
+    "total_dispatches": 165,
+    "qualified_dispatches": 165,
+    "complete": true,
+    "samples": 495,
+    "missing_samples": 0,
+    "coverage_s": 2.959022000000001,
+    "energy_mj": 13479.328042900994,
+    "power_w": 4.555332147885683
+  },
+  "images": [
+    {
+      "image": "bus.jpg",
+      "orig_hw": [
+        1080,
+        810
+      ],
+      "detections_count": 5,
+      "detections_summary": [
+        [
+          "bus",
+          0.89106
+        ],
+        [
+          "person",
+          0.87205
+        ],
+        [
+          "person",
+          0.75705
+        ],
+        [
+          "person",
+          0.65308
+        ],
+        [
+          "person",
+          0.26556
+        ]
+      ],
+      "mean_cycles": 4227817.4,
+      "pl_ms": 26.427,
+      "pl_fps": 37.84,
+      "warm_wall_ms": 486.673,
+      "warm_wall_fps": 2.055,
+      "matched_vs_fp32": "5/5",
+      "mean_matched_iou": 0.99827,
+      "min_matched_iou": 0.99577,
+      "power_w": 4.547,
+      "ina226_complete": true
+    },
+    {
+      "image": "zidane.jpg",
+      "orig_hw": [
+        720,
+        1280
+      ],
+      "detections_count": 2,
+      "detections_summary": [
+        [
+          "person",
+          0.86968
+        ],
+        [
+          "person",
+          0.81947
+        ]
+      ],
+      "mean_cycles": 4229826.4,
+      "pl_ms": 26.439,
+      "pl_fps": 37.82,
+      "warm_wall_ms": 484.937,
+      "warm_wall_fps": 2.062,
+      "matched_vs_fp32": "2/2",
+      "mean_matched_iou": 0.99763,
+      "min_matched_iou": 0.99738,
+      "power_w": 4.553,
+      "ina226_complete": true
+    },
+    {
+      "image": "visage_portrait.png",
+      "orig_hw": [
+        256,
+        256
+      ],
+      "detections_count": 1,
+      "detections_summary": [
+        [
+          "person",
+          0.9368
+        ]
+      ],
+      "mean_cycles": 4228940.8,
+      "pl_ms": 26.434,
+      "pl_fps": 37.83,
+      "warm_wall_ms": 483.577,
+      "warm_wall_fps": 2.068,
+      "matched_vs_fp32": "1/1",
+      "mean_matched_iou": 0.99924,
+      "min_matched_iou": 0.99924,
+      "power_w": 4.566,
+      "ina226_complete": true
+    }
+  ],
+  "bonus_visage50_closedloop": {
+    "detections_count": 1,
+    "detections_summary": [
+      [
+        "person",
+        0.93956
+      ]
+    ],
+    "pl_ms": 26.443,
+    "pl_fps": 37.82,
+    "warm_wall_ms": 496.939,
+    "power_w": 4.547
+  },
+  "teardown_8pt_and_preflight_8of8_clean": true
+}

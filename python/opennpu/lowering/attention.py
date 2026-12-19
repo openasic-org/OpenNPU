@@ -104,7 +104,10 @@ def _compile_head(head, *, q, k, v, mask, context_pitch, observe, overlap,
     scale_shift = next((shift for shift in range(1, 5)
                         if scale_word == (127-shift) << 23), 0)
     # Short masked rows can use the register-resident fused mask/scale kernel.
-    if (not exact_softmax_scale or head.softmax_profile != TREE_SOFTMAX
+    # Leave an explicit FP32 scale before unmasked multi-row softmax
+    # so its unit-scale controller can pipeline adjacent rows.
+    if ((mask is None and m >= 8 and n <= 2048) or not exact_softmax_scale
+            or head.softmax_profile != TREE_SOFTMAX
             or (mask is not None and n <= 128) or observe or bias is not None):
         scale_shift = 0
     rope = head.rope

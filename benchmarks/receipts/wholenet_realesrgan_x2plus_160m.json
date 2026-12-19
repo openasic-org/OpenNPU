@@ -1,0 +1,23 @@
+{
+  "model": "sr_realesrgan_x2plus_32to64_160m",
+  "passed": true,
+  "backend": "zcu102",
+  "mock": false,
+  "silicon_qualified": true,
+  "clock_mhz": 159.984008,
+  "bitstream_sha256": "1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd",
+  "total_cycles": 12955999,
+  "estimated_ms_at_clock_mhz": 80.983,
+  "elapsed_wall_s": 9.068,
+  "dispatches": 71,
+  "power_enabled": true,
+  "power_qualified": true,
+  "power_rail_count": 18,
+  "avg_power_w": 4.543,
+  "total_energy_mj": 5831.293,
+  "rtl_bit_exact": true,
+  "identical_to_140m_sha256": true,
+  "fp32_cosine": 0.999997,
+  "psnr_db": 59.24,
+  "pl_speedup_vs_140m": 1.1264
+}

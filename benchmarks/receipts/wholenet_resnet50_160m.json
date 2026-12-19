@@ -1,0 +1,22 @@
+{
+  "model": "resnet50_b13_160m",
+  "passed": true,
+  "backend": "zcu102",
+  "mock": false,
+  "silicon_qualified": true,
+  "clock_mhz": 159.984008,
+  "bitstream_sha256": "1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd",
+  "total_cycles": 14744857,
+  "estimated_ms_at_clock_mhz": 92.165,
+  "elapsed_wall_s": 10.573,
+  "dispatches": 18,
+  "power_enabled": true,
+  "power_qualified": true,
+  "power_rail_count": 18,
+  "avg_power_w": 4.641,
+  "total_energy_mj": 1580.692,
+  "rtl_bit_exact": true,
+  "identical_to_140m_sha256": true,
+  "top1_exact_match": true,
+  "pl_speedup_vs_140m": 1.1312
+}

@@ -81,6 +81,10 @@ static int mock_reg_write(void *u, uint32_t off, uint32_t val) {
                 hw->mmu_fault_va = 0x01000DE0U;
             }
         } else if (val == 2U) {
+            if ((hw->core_status & (OPENNPU_CORE_STAT_DONE | OPENNPU_CORE_STAT_FATAL | (1U << 4))) != OPENNPU_CORE_STAT_DONE) {
+                hw->core_status |= OPENNPU_CORE_STAT_REJECTED;
+                return -1;
+            }
             hw->core_status = 0U;
             hw->core_done_status = 0U; /* Cleared on ACK: forces read-before-ACK proof! */
         }
@@ -375,6 +379,12 @@ static void test_fault_and_negative_controls(const char *hwmon_root) {
         CHECK(strstr(jbuf, "\"done_status\":\"0x00001001\"") != NULL);
     }
     hw.inject_done_status = 0U;
+
+    /* 8. RTL-faithful mock rejects idle CTRL=2 (ACK without DONE) with REJECTED */
+    CHECK(hw.core_status == 0U);
+    CHECK(mock_reg_write(&hw, OPENNPU_CORE_REG_CTRL, 2U) == -1);
+    CHECK((hw.core_status & OPENNPU_CORE_STAT_REJECTED) != 0U);
+    hw.core_status = 0U;
 
     free(cfg);
     g_pass++;

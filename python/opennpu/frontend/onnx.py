@@ -21,7 +21,7 @@ import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper, shape_inference
 
-from opennpu.frontend.canonical import FrontendGraph, FrontendNode, contraction
+from opennpu.frontend.canonical import FrontendGraph, FrontendNode, contraction, static_select
 from opennpu.frontend.ops import Diagnostic
 
 
@@ -73,7 +73,7 @@ def _fold_constant_node(
     """Evaluate a pure compile-time constant ONNX node into a NumPy array, or return None."""
     if kind == 'Constant':
         if 'value' in attrs:
-            return np.ascontiguousarray(numpy_helper.to_array(attrs['value']))
+            return np.array(numpy_helper.to_array(attrs['value']))
         if 'value_float' in attrs:
             return np.asarray(attrs['value_float'], dtype=np.float32)
         if 'value_int' in attrs:
@@ -188,6 +188,8 @@ def _fold_constant_node(
             return np.ascontiguousarray(np.sqrt(arrs[0]))
         if kind == 'Exp':
             return np.ascontiguousarray(np.exp(arrs[0]))
+        if kind == 'Abs':
+            return np.abs(arrs[0])
         if kind == 'Neg':
             return np.ascontiguousarray(-arrs[0])
         if kind == 'Floor':
@@ -296,7 +298,7 @@ def _infer_node_shape(
     if kind in ('Elu', 'Selu', 'Celu', 'LogSoftmax', 'Abs', 'Round', 'Floor', 'Ceil', 'Cos', 'Sin',
                 'Sigmoid', 'Tanh', 'Neg', 'Sqrt', 'Reciprocal', 'Gelu', 'Erf', 'Silu', 'Relu',
                 'Clip', 'LeakyRelu', 'HardSigmoid', 'HardSwish', 'Mish', 'Softplus', 'Exp', 'Log',
-                'Softmax', 'LayerNormalization', 'RMSNormalization', 'GroupNormalization',
+                'Sign', 'Softsign', 'CumSum', 'Softmax', 'LayerNormalization', 'RMSNormalization', 'GroupNormalization',
                 'BatchNormalization', 'Identity', 'Cast', 'Dropout', 'GatherElements'):
         return in0
     if kind == 'MatMul' and len(raw_inps) >= 2:
@@ -358,7 +360,7 @@ def _infer_node_shape(
     if kind in ('AveragePool', 'MaxPool') and len(in0) == 4:
         _, _, _, _, oh, ow, _, _ = _resolve_onnx_pool2d_geometry(int(in0[2]), int(in0[3]), attrs)
         return (in0[0], in0[1], oh, ow)
-    if kind in ('ReduceMean', 'ReduceSum') and in0:
+    if kind in ('ReduceMean', 'ReduceSum', 'ReduceMax', 'ReduceMin', 'ReduceL2') and in0:
         axes = attrs.get('axes')
         if axes is None and len(raw_inps) >= 2 and raw_inps[1] in constants:
             axes = [int(v) for v in constants[raw_inps[1]].reshape(-1)]
@@ -385,6 +387,8 @@ def _infer_node_shape(
             st = int(attrs.get('strides', (1,))[0])
             pads = tuple(int(v) for v in attrs.get('pads', (0, 0)))
             dil = int(attrs.get('dilations', (1,))[0])
+            if attrs.get('auto_pad') in (b'SAME_UPPER', b'SAME_LOWER', 'SAME_UPPER', 'SAME_LOWER'):
+                return (in0[0], wsh[0], (in0[2] + st - 1) // st)
             ol = (in0[2] + pads[0] + pads[1] - dil * (wsh[2] - 1) - 1) // st + 1
             return (in0[0], wsh[0], ol)
     return ()
@@ -410,7 +414,7 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
     for init in graph.initializer:
         if init.data_location == TensorProto.EXTERNAL:
             raise ValueError(f'External ONNX initializer {init.name!r} is not supported')
-        arr = np.ascontiguousarray(numpy_helper.to_array(init))
+        arr = np.array(numpy_helper.to_array(init))
         constants[init.name] = arr
         shapes[init.name] = tuple(arr.shape)
 
@@ -435,7 +439,7 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
             name = alias[name]
         return name
 
-    # Pre-count consumers & track which tensors feed MatMul/Mul (to distinguish Attention K^T from NCHW->NHWC!)
+    # Track uses before importing the nodes.
     graph_out_names = {o.name for o in graph.output}
     used_onnx_names: set[str] = (
         set(inputs) | set(constants) | graph_out_names
@@ -454,12 +458,19 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
         return nm
 
     consumer_counts: dict[str, int] = dict.fromkeys(graph_out_names, 1)
-    consumer_ops: dict[str, set[str]] = {}
+    # Only decompose a folded attention key transpose on a path to
+    # MatMul's right operand. Image channels can also feed Mul or Concat.
+    keys = set()
+    for nd in reversed(graph.node):
+        if nd.op_type == 'MatMul':
+            keys.add(nd.input[1])
+        elif nd.op_type in ('Mul', 'Expand', 'Unsqueeze', 'Concat') and nd.output[0] in keys:
+            keys.update(nd.input)
+
     for nd in graph.node:
         for inp in nd.input:
             if inp:
                 consumer_counts[inp] = consumer_counts.get(inp, 0) + 1
-                consumer_ops.setdefault(inp, set()).add(nd.op_type)
 
     nodes: list[FrontendNode] = []
     # Track emitted slice metadata so Concat([Slice[k:N], Slice[0:k]], dim=d) folds cleanly into `roll`
@@ -476,6 +487,53 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
         outs = tuple(node.output)
         out = outs[0] if outs else ''
 
+        # Tile exporters use rank comparisons to prepend singleton axes.
+        # Fold only a static branch with constant computations and an
+        # optional final identity or reshape of an existing tensor.
+        if kind == 'If':
+            cond = constants.get(inps[0])
+            if cond is None or cond.dtype != np.bool_ or cond.size != 1 or len(outs) != 1:
+                raise ValueError('Expected a static single-output shape branch')
+            branch = attrs['then_branch' if cond.item() else 'else_branch']
+            if branch.input or branch.initializer or branch.sparse_initializer or len(branch.output) != 1:
+                raise ValueError('Unsupported shape branch bindings')
+            local = dict(constants)
+            for step in branch.node:
+                if step.domain not in ('', 'ai.onnx') or len(step.output) != 1:
+                    raise ValueError('Unsupported shape branch operation')
+                args = tuple(resolve(i) for i in step.input)
+                key = step.output[0]
+                params = {a.name: helper.get_attribute_value(a) for a in step.attribute}
+                val = _fold_constant_node(step.op_type, args, params, local, shapes)
+                if val is not None:
+                    local[key] = val
+                elif key == branch.output[0].name and step.op_type == 'Identity':
+                    alias[out] = args[0]
+                    shapes[out] = shapes[args[0]]
+                elif key == branch.output[0].name and step.op_type == 'Squeeze' and len(args) == 2 and args[1] in local:
+                    source = shapes[args[0]]
+                    axes = tuple(map(int, local[args[1]].flat))
+                    if any(not -len(source) <= i < len(source) or source[i] != 1 for i in axes):
+                        raise ValueError('Invalid static squeeze')
+                    dims = {i % len(source) for i in axes}
+                    shapes[out] = tuple(d for i, d in enumerate(source) if i not in dims)
+                    nodes.append(FrontendNode('squeeze', (args[0],), out, shapes[out]))
+                elif key == branch.output[0].name and step.op_type == 'Reshape' and args[1] in local:
+                    target = tuple(map(int, local[args[1]].flat))
+                    if min(target) <= 0 or math.prod(target) != math.prod(shapes[args[0]]):
+                        raise ValueError('Invalid static reshape')
+                    shapes[out] = target
+                    nodes.append(FrontendNode('view', (args[0],), out, target))
+                else:
+                    raise ValueError('Unsupported runtime shape branch')
+            result = branch.output[0].name
+            if result in local:
+                constants[out] = local[result]
+                shapes[out] = constants[out].shape
+            elif out not in alias and not (nodes and nodes[-1].output == out):
+                raise ValueError('Missing shape branch result')
+            continue
+
         # CastLike uses the second operand's type, never its runtime value.
         if kind == 'CastLike':
             dst = types.get(node.input[1])
@@ -488,6 +546,10 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
         if len(outs) == 1:
             folded = _fold_constant_node(kind, raw_inps, attrs, constants, shapes)
             if folded is not None:
+                # ascontiguousarray promotes scalars to length-one vectors.
+                # Gather distinguishes them even when both contain one ID.
+                if shapes.get(out) == () and folded.size == 1:
+                    folded = folded.reshape(())
                 constants[out] = folded
                 shapes[out] = tuple(folded.shape)
                 continue
@@ -589,6 +651,9 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                     continue
             nodes.append(FrontendNode('div', inps, out, shape, 'fp32'))
         elif kind == 'Pow':
+            if inps[0] in constants and constants[inps[0]].size == 1 and constants[inps[0]].item() == 2:
+                nodes.append(FrontendNode('exp2', (inps[1],), out, shape, 'fp32'))
+                continue
             exp_val = None
             if len(inps) == 2 and inps[1] in constants and constants[inps[1]].size == 1:
                 exp_val = float(constants[inps[1]].reshape(-1)[0])
@@ -596,7 +661,7 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                 nodes.append(FrontendNode('pow', (inps[0],), out, shape, 'fp32', attrs={'exponent': exp_val}))
             else:
                 nodes.append(FrontendNode('onnx.Pow', inps, out, shape, 'fp32'))
-        elif kind in ('Cos', 'Sin', 'Floor', 'Round', 'Ceil'):
+        elif kind in ('Cos', 'Sin', 'Floor', 'Round', 'Ceil', 'Sign', 'Softsign'):
             nodes.append(FrontendNode(kind.lower(), inps, out, shape or shapes[inps[0]]))
         elif kind == 'Einsum':
             nodes.append(contraction(attrs['equation'], inps, out, shape, shapes, constants))
@@ -621,7 +686,7 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
         elif kind == 'GlobalMaxPool':
             hw = shapes[inps[0]][2:]
             nodes.append(FrontendNode('maxpool2d', inps, out, shape, attrs=dict(input_hw=hw, kernel=hw)))
-        elif kind in ('ReduceMean', 'ReduceSum'):
+        elif kind in ('ReduceMean', 'ReduceSum', 'ReduceMax', 'ReduceMin', 'ReduceL2'):
             axes = attrs.get('axes')
             if len(inps) == 2:
                 if inps[1] not in constants:
@@ -634,7 +699,9 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
             dims = list(axes) if axes else list(range(rank))
             if any(not -rank <= a < rank for a in dims) or len({a % rank for a in dims}) != len(dims):
                 raise ValueError(f'{kind} has invalid axes {dims}')
-            nodes.append(FrontendNode('mean' if kind == 'ReduceMean' else 'sum', (inps[0],), out, shape,
+            reduction = {'ReduceMax': 'amax', 'ReduceMin': 'amin', 'ReduceL2': 'l2',
+                         'ReduceMean': 'mean', 'ReduceSum': 'sum'}
+            nodes.append(FrontendNode(reduction[kind], (inps[0],), out, shape,
                                       attrs={'dims': dims, 'keepdim': bool(attrs.get('keepdims', 1))}))
         elif kind == 'GlobalAveragePool':
             nodes.append(FrontendNode('mean', (inps[0],), out, shape, 'fp32',
@@ -824,6 +891,8 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
             op_name = 'gelu_tanh' if approx == 'tanh' else 'gelu_erf'
             nodes.append(FrontendNode(op_name, inps, out, shape, 'fp32'))
         elif kind == 'LayerNormalization':
+            if int(attrs.get('axis', -1)) not in (-1, len(shape) - 1) or len(outs) != 1:
+                raise ValueError('Expected last-axis LayerNormalization with one output')
             eps = float(attrs.get('epsilon', 1e-5))
             nodes.append(FrontendNode('layernorm', inps, out, shape, 'fp32', attrs={'epsilon': eps}))
         elif kind == 'RMSNormalization':
@@ -837,10 +906,7 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
         elif kind == 'Transpose':
             in_sh = shapes.get(inps[0], ())
             perm = tuple(int(p) for p in attrs.get('perm', reversed(range(len(in_sh)))))
-            c_ops = consumer_ops.get(out, set())
-            # Decompose ONNX-folded K-transpose into canonical head-layout + last-2 transpose ONLY when
-            # feeding MatMul/Mul/Expand/Concat (never NCHW->NHWC image output followed by Reshape!).
-            if len(in_sh) == 4 and perm == (0, 2, 3, 1) and (c_ops & {'MatMul', 'Mul', 'Expand', 'Unsqueeze', 'Concat'}):
+            if len(in_sh) == 4 and perm == (0, 2, 3, 1) and out in keys:
                 mid_perm = (0, 2, 1, 3)
                 mid_n = transpose_cse.get((inps[0], mid_perm))
                 if mid_n is None:
@@ -852,7 +918,7 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                 nodes.append(FrontendNode('transpose', (mid_n,), out, shape or (in_sh[0], in_sh[2], in_sh[3], in_sh[1]),
                                           'fp32', attrs={'perm': (0, 1, 3, 2)}))
                 transpose_cse[(mid_n, (0, 1, 3, 2))] = out
-            elif len(in_sh) == 3 and perm == (1, 2, 0) and (c_ops & {'MatMul', 'Mul', 'Expand', 'Unsqueeze', 'Concat'}):
+            elif len(in_sh) == 3 and perm == (1, 2, 0) and out in keys:
                 mid_perm = (1, 0, 2)
                 mid_n = transpose_cse.get((inps[0], mid_perm))
                 if mid_n is None:
@@ -873,19 +939,32 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                     transpose_cse[(inps[0], perm)] = out
         elif kind == 'Abs':
             nodes.append(FrontendNode('abs', inps, out, shape, 'fp32'))
+        elif kind == 'CumSum':
+            if (attrs.get('exclusive') or attrs.get('reverse') or inps[1] not in constants
+                    or constants[inps[1]].size != 1):
+                raise ValueError('CumSum requires a static axis and forward inclusive accumulation')
+            nodes.append(FrontendNode('cumsum', (inps[0],), out, shape,
+                                      attrs={'dim': int(constants[inps[1]].item())}))
         elif kind == 'Tile':
-            # Exporters insert a singleton repetition axis before merging KV heads.
             source = shapes.get(inps[0], ())
-            repeats = tuple(constants[inps[1]].reshape(-1)) if inps[1] in constants else ()
-            if (not source or len(source) != len(repeats) or repeats[-1] != 1
-                    or any(r < 1 or (r > 1 and d != 1) for d, r in zip(source, repeats))):
-                raise ValueError('Tile requires static expansion of leading singleton axes')
-            nodes.append(FrontendNode('expand', (inps[0],), out, shape, 'fp32'))
+            repeats = tuple(map(int, constants[inps[1]].flat)) if inps[1] in constants else ()
+            if not source or len(source) != len(repeats) or min(repeats) < 1:
+                raise ValueError('Tile requires positive static repeats of matching rank')
+            # Preserve singleton expansion for grouped attention fusion.
+            op = 'expand' if repeats[-1] == 1 and all(r == 1 or d == 1 for d, r in zip(source, repeats)) else 'tile'
+            nodes.append(FrontendNode(op, (inps[0],), out, shape, attrs={'repeats': repeats}))
         elif kind == 'Expand':
             nodes.append(FrontendNode('expand', (inps[0],), out, shape, 'fp32'))
         elif kind == 'Flatten':
             nodes.append(FrontendNode('flatten', inps, out, shape, 'fp32'))
         elif kind == 'Squeeze':
+            # Split into unit sections followed by Squeeze exports unbind.
+            section = slice_meta.get(inps[0])
+            if section:
+                src, axis, start, end = section
+                if end == start + 1 and shape == shapes[src][:axis] + shapes[src][axis+1:]:
+                    nodes.append(static_select(src, out, shapes[src], axis, start))
+                    continue
             nodes.append(FrontendNode('squeeze', (inps[0],), out, shape, 'fp32'))
         elif kind == 'Unsqueeze':
             axes = attrs.get('axes')
@@ -992,27 +1071,16 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
             axis = int(attrs.get('axis', 0))
             in_sh = shapes.get(raw_inps[0], ())
             idx_arr = constants.get(raw_inps[1]) if len(raw_inps) >= 2 else None
-            if idx_arr is None and inps[0] in constants:
-                raise Diagnostic(frontend='onnx', op=kind, reason='Gather requires static token IDs')
+            if idx_arr is None:
+                raise Diagnostic(frontend='onnx', op=kind, reason='Gather requires static token IDs or indices')
             if in_sh and idx_arr is not None:
                 ax_n = axis + len(in_sh) if axis < 0 else axis
                 if idx_arr.ndim == 0:
-                    iv = int(idx_arr.item())
-                    if iv < 0:
-                        iv += in_sh[ax_n]
-                    if in_sh[ax_n] == 1 and iv == 0:
-                        o_sh = tuple(d for di, d in enumerate(in_sh) if di != ax_n)
-                        shapes[out] = o_sh
-                        nodes.append(FrontendNode('squeeze', (raw_inps[0],), out, o_sh, 'fp32'))
-                    else:
-                        sl_out = _fresh_onnx(f'{out}__gsl')
-                        sl_sh = tuple(1 if di == ax_n else d for di, d in enumerate(in_sh))
-                        o_sh = tuple(d for di, d in enumerate(in_sh) if di != ax_n)
-                        shapes[sl_out] = sl_sh
-                        shapes[out] = o_sh
-                        nodes.append(FrontendNode('slice', (raw_inps[0],), sl_out, sl_sh, 'fp32',
-                                                  attrs={'dim': ax_n, 'start': iv, 'end': iv + 1, 'step': 1}))
-                        nodes.append(FrontendNode('squeeze', (sl_out,), out, o_sh, 'fp32'))
+                    if idx_arr.dtype not in (np.int32, np.int64):
+                        raise ValueError('Gather requires an int32 or int64 index')
+                    selected = static_select(raw_inps[0], out, in_sh, axis, int(idx_arr))
+                    shapes[out] = selected.shape
+                    nodes.append(selected)
                 elif idx_arr.ndim == 1:
                     vals = [int(v) + in_sh[ax_n] if int(v) < 0 else int(v) for v in idx_arr.tolist()]
                     o_sh = tuple(len(vals) if di == ax_n else d for di, d in enumerate(in_sh))
@@ -1091,12 +1159,20 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                 }))
             elif len(in_shape) == 3:
                 pads = tuple(int(v) for v in attrs.get('pads', (0, 0)))
-                if auto_pad not in ('NOTSET', 'VALID') or len(pads) != 2 or pads[0] != pads[1]:
-                    raise ValueError('Conv1d requires symmetric explicit padding')
+                if auto_pad in ('SAME_UPPER', 'SAME_LOWER') and len(w_shape) == 3:
+                    length = in_shape[2]
+                    last = (length - 1) // strides[0] * strides[0]
+                    total = max(0, last + dilations[0] * (w_shape[2] - 1) + 1 - length)
+                    left = (total + int(auto_pad == 'SAME_LOWER')) // 2
+                    pads = (left, total - left)
+                elif auto_pad == 'VALID':
+                    pads = (0, 0)
+                elif auto_pad != 'NOTSET' or len(pads) != 2 or min(pads) < 0:
+                    raise ValueError('Invalid Conv1d padding')
                 nodes.append(FrontendNode('conv1d', inps, out, shape, 'fp32', attrs={
                     'input_len': int(in_shape[2]),
                     'stride': int(strides[0]),
-                    'padding': int(pads[0]),
+                    'padding': pads[0], 'padding_end': pads[1],
                     'dilation': int(dilations[0]),
                     'groups': group,
                 }))

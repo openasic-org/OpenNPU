@@ -1,0 +1,118 @@
+{
+  "schema": "opennpu.fpga.zcu102.signoff_receipt.v1",
+  "profile": "160m",
+  "rtl_variant": "rtl_160m",
+  "part": "xczu9eg-ffvb1156-2-e",
+  "vivado_version": "2019.1",
+  "passed": true,
+  "wire_abi": {
+    "program_magic": "0x4E315047",
+    "core_id": "0x4E315042",
+    "mmu_id": "0x4E324D55",
+    "capability": "0x64280100",
+    "ports": 6,
+    "pa_bits": 40,
+    "recompiles_required": 0
+  },
+  "clocks": {
+    "reference_hz": 99990005,
+    "shell_hz": 159984008,
+    "matrix_hz": 319968016,
+    "shell_mhz": 159.984008,
+    "matrix_mhz": 319.968016,
+    "mmcm": {
+      "divclk_divide": 5,
+      "clkfbout_mult_f": 64.0,
+      "clkout0_divide_f": 4.0,
+      "vco_mhz": 1279.8721
+    },
+    "clock_gain_pct_vs_140m": 14.29,
+    "verilator_net_speedup_pct_vs_140m": 14.22,
+    "silicon_measured_pl_speedup_range_vs_140m": [1.117, 1.1401]
+  },
+  "bitstream": {
+    "firmware_name": "opennpu-zcu102-160m.bit.bin",
+    "bit_bin_bytes": 26510780,
+    "bit_bin_sha256": "1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd",
+    "bit_sha256": "1b354bbaa5ccee7803e0ce156f46195a377d73145c35c52b437ec8b5a61ab913",
+    "routed_dcp_sha256": "f4a7f6c60e22a5792cbe8cff41f205f53760c4c15a255d3fd73fddf78e49c11c",
+    "usr_access": "0xF4A7F6C6",
+    "sync_word_offset": 80,
+    "bit_header_stripped_bytes": 122
+  },
+  "timing_reopen_raw": {
+    "user_uncertainty_override_ns": 0.0,
+    "matrix_clk_320m": {
+      "period_ns": 3.125,
+      "wns_ns": 0.058,
+      "whs_ns": 0.039,
+      "wpws_ns": 1.02,
+      "setup_total_endpoints": 255527,
+      "setup_failing_endpoints": 0,
+      "hold_total_endpoints": 255527,
+      "hold_failing_endpoints": 0,
+      "pulse_total_endpoints": 89470,
+      "pulse_failing_endpoints": 0
+    },
+    "shell_clk_160m": {
+      "period_ns": 6.25,
+      "wns_ns": 0.065,
+      "whs_ns": 0.055,
+      "wpws_ns": 1.625,
+      "setup_total_endpoints": 283050,
+      "setup_failing_endpoints": 0,
+      "hold_total_endpoints": 283050,
+      "hold_failing_endpoints": 0,
+      "pulse_total_endpoints": 90120,
+      "pulse_failing_endpoints": 0
+    },
+    "inter_clock": {
+      "shell_to_matrix_wns_ns": 1.019,
+      "shell_to_matrix_failing_endpoints": 0,
+      "matrix_to_shell_wns_ns": 1.247,
+      "matrix_to_shell_failing_endpoints": 0
+    },
+    "total_setup_failing_endpoints": 0,
+    "total_hold_failing_endpoints": 0,
+    "total_pulse_failing_endpoints": 0
+  },
+  "bus_skew": {
+    "async_fifo_groups": 10,
+    "any_violated": false,
+    "min_slack_ns": 1.221
+  },
+  "cleanliness": {
+    "critical_warnings": 0,
+    "synth_8_4445": 0,
+    "cdc_critical": 0,
+    "cdc_11_hits": 0,
+    "cdc_waivers": 0,
+    "drc_errors": 0,
+    "unrouted_nets": 0,
+    "routed_nets": 340528,
+    "routing_errors": 0,
+    "blackboxes": 0
+  },
+  "utilization": {
+    "clb_luts": 201182,
+    "clb_luts_avail": 274080,
+    "clb_lut_pct": 73.4,
+    "clb_registers": 153545,
+    "clb_registers_avail": 548160,
+    "clb_register_pct": 28.01,
+    "bram36": 637.5,
+    "bram36_avail": 912,
+    "bram36_pct": 69.9,
+    "dsp48e2": 342,
+    "dsp48e2_avail": 2520,
+    "dsp48e2_pct": 13.57
+  },
+  "rtl_regression_parity": {
+    "packages_verified": 64,
+    "byte_exact_0ulp_pass": 64,
+    "compared_output_bytes": 17974288,
+    "cycles_140m_rtl": 30759047,
+    "cycles_160m_rtl": 30777411,
+    "cycle_delta_pct": 0.0597
+  }
+}

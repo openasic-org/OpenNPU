@@ -1,0 +1,34 @@
+{
+  "schema_version": "opennpu.benchmark.v1",
+  "id": "opennpu-v1-zcu102-resnet50-160m",
+  "design_name": "OpenNPU v1.0 (160 MHz)",
+  "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+  "board": "ZCU102",
+  "fpga_part": "xczu9eg-ffvb1156-2-e",
+  "evidence_tier": "Tier-2",
+  "single_bitstream_general": true,
+  "model_families_supported": 13,
+  "workload": "ResNet-50 B13 (18-stage ImageNet, 160 MHz)",
+  "family": "CNN",
+  "precision": "BF16",
+  "scope_type": "whole_network_silicon",
+  "clock_mhz": 159.984008,
+  "throughput_value": 10.85,
+  "throughput_unit": "FPS",
+  "latency_ms": 92.16,
+  "board_power_w": 4.64,
+  "resources": {
+    "lut": 201182,
+    "bram36": 637.5,
+    "dsp": 342
+  },
+  "receipt_path": "receipts/wholenet_resnet50_160m.json",
+  "receipt_sha256": "795425d6e311d3dd62ec4b62211a901de596c874218846de8dfd38b3900258ee",
+  "receipt_recompute": {
+    "mode": "wholenet_cycles"
+  },
+  "source_url": null,
+  "repro_command": null,
+  "citation": null,
+  "notes": "Hot-swapped 160/320 MHz bitstream (rtl_160m), zero model recompile, 1.131x PL speedup vs 140 MHz, bit-exact to 140 MHz & Verilator RTL."
+}

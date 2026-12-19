@@ -33,9 +33,14 @@ class OfflineWorker:
             raise ValueError('bad mock request')
         for patch in kw['patches']:
             start, n = patch['offset'], patch['bytes']
-            if 'from_stage' in patch:
-                offset = patch['from_offset']
-                data = self.outputs[patch['from_stage']][offset:offset+n]
+            if 'from_stage' in patch and 'copy_from_stage' in patch:
+                raise ValueError('ambiguous stage source')
+            if 'from_stage' in patch or 'copy_from_stage' in patch:
+                src_stage = patch.get('from_stage', patch.get('copy_from_stage'))
+                if 'from_offset' in patch and 'src_offset' in patch:
+                    raise ValueError('ambiguous stage source offset')
+                offset = patch.get('from_offset', patch.get('src_offset', 0))
+                data = self.outputs[src_stage][offset:offset+n]
             else:
                 data = Path(patch['path']).read_bytes()
             if start < 0 or n < 1 or start + n > len(image) or len(data) != n:
@@ -45,10 +50,14 @@ class OfflineWorker:
         if not 0 < size <= len(image) - task['output']:
             raise ValueError('invalid mock output extent')
         out = self.outputs[stage_id] = bytes(size)
-        Path(kw['output_path']).write_bytes(out)
+        if kw.get('output_path') is not None:
+            Path(kw['output_path']).write_bytes(out)
+        hash_output = kw.get('hash_output', True)
         return dict(stage_id=stage_id, mock=True, silicon_qualified=False, n_ports=6,
-                    done_tag=kw['tag'], quiescent=True, cycles=0,
-                    output_sha256=hashlib.sha256(out).hexdigest())
+                    done_tag=kw['tag'], quiescent=True, cycles=0, output_bytes=size,
+                    done_status='0x00000000', first_err_diag='0x00000000',
+                    mmu_fault_status='0x00000000',
+                    output_sha256=hashlib.sha256(out).hexdigest() if hash_output else None)
 
     def close(self):
         self.stages.clear()

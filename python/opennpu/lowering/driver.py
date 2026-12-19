@@ -16,7 +16,7 @@ import struct
 import subprocess
 import sys
 import time
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 
@@ -81,6 +81,7 @@ from opennpu.ir.quant import lower_w4_linear
 from opennpu.lowering.spatial_moves import ImageTransposeOp, NearestImageOp, lower_image_transpose, lower_nearest_image
 from opennpu.frontend.torch import import_torch_module
 from opennpu.ir.graph_ir import (
+    AttentionOp,
     Conv2DOp,
     ELEMENT_BYTES,
     Graph,
@@ -465,6 +466,16 @@ def compile_frontend_graph(
             out_op = next((o for o in canonical.graph.ops if o.output.name == canonical.graph.output), None)
             out_rows = out_op.output.shape[0] if (out_op is not None and out_op.output.shape) else None
             bal_tr = choose_balanced_tile_rows(out_rows) if isinstance(out_rows, int) else None
+            # Pair full PE tiles across X banks for attention projections.
+            # Splitting one extra query into a tail avoids padding both
+            # halves to partial matrix tiles. Packed weights use their own plan.
+            if (hw_profile == 'opennpu_v1' and weight_quant == 'bf16' and isinstance(out_rows, int)
+                    and any(isinstance(op, AttentionOp) for op in canonical.graph.ops)):
+                tile = 16
+                if tile < out_rows <= 2 * tile:
+                    bal_tr = tile
+                elif bal_tr and bal_tr % tile and 4 * tile < out_rows < 5 * tile:
+                    bal_tr = 2 * tile
             if is_v9_plus:
                 program, bal_tr = compile_graph_with_row_tile_search(
                     graph_backend.compile_graph, canonical.graph, canonical.bindings,
@@ -812,7 +823,11 @@ def compile_frontend_graph(
                     s_dv = ensure_ddr(op.inputs[0])
                     pages_ll, out_dv, meta = lower_slice_cols(
                         op, src_val=s_dv, storage=storage,
-                        allow_internal_view=(schedule_mode == 's5' and op.output.name != canonical.graph.output),
+                        # Window DMA needs contiguous pixels even for an internal slice.
+                        allow_internal_view=(schedule_mode == 's5' and op.output.name != canonical.graph.output
+                                             and not any(isinstance(user, V8WindowConv2DOp)
+                                                         and user.inputs[0] == op.output.name
+                                                         for user in canonical.graph.ops)),
                     )
                 elif isinstance(op, ContiguousReshapeOp):
                     s_dv = ensure_ddr(op.inputs[0])
@@ -905,8 +920,14 @@ def compile_frontend_graph(
             seg_bindings = {n: live[n] for n in ext_names}
             seg_bal_tr = None
             if schedule_mode == 's5' and seg_ops and seg_ops[-1].output.shape:
-                seg_bal_tr = choose_balanced_tile_rows(seg_ops[-1].output.shape[0])
+                rows = seg_ops[-1].output.shape[0]
+                seg_bal_tr = choose_balanced_tile_rows(rows)
+                if hw_profile == 'opennpu_v1' and 16 < rows <= 32:
+                    seg_bal_tr = 16
             seg_v9_kw = dict(dpb1_enabled=False, read_beats_per_cycle=4) if is_v9_plus else {}
+            if weight_quant == 'w4_g32' and any(
+                    isinstance(op, AttentionOp) and op.head.queries <= 4 for op in seg_ops):
+                seg_v9_kw['joint_attention_heads'] = False
             if schedule_mode == 's5' and is_v9_plus:
                 sp, seg_tr = compile_graph_with_row_tile_search(
                     graph_backend.compile_graph, seg_graph, seg_bindings,

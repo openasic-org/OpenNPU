@@ -11,7 +11,7 @@ import operator
 from typing import Any
 import numpy as np
 
-from opennpu.frontend.canonical import FrontendGraph, FrontendNode, contraction
+from opennpu.frontend.canonical import FrontendGraph, FrontendNode, contraction, static_select
 from opennpu.frontend.ops import Diagnostic
 
 
@@ -156,6 +156,10 @@ def import_torch_module(
 
         tgt = str(node.target)
         out = node.name
+        if tgt in ('aten.max.dim', 'aten.min.dim'):
+            if any(u.target != operator.getitem or (u.args[1] != 0 and u.users) for u in node.users):
+                raise ValueError('Only the values of max/min reductions are supported')
+            continue
         if tgt == 'aten.topk.default':
             val = node.meta.get('val')
             if isinstance(val, (tuple, list)) and len(val) >= 1 and hasattr(val[0], 'shape'):
@@ -171,12 +175,7 @@ def import_torch_module(
                                       attrs={'k': k_val, 'dim': dim_val, 'largest': largest}))
             continue
         if tgt == 'aten.unbind.int':
-            src_n = node.args[0].name
-            src_sh = shapes[src_n]
-            dim_raw = int(node.args[1]) if len(node.args) >= 2 else 0
-            dim = dim_raw % len(src_sh)
-            total_d = src_sh[dim]
-            split_specs[out] = (src_n, dim, [(i, i + 1) for i in range(total_d)])
+            # Each tuple user has its own static coordinate.
             continue
         if tgt in ('aten.split.Tensor', 'aten.split_with_sizes.default', 'aten.chunk.default'):
             src_n = node.args[0].name
@@ -352,10 +351,26 @@ def import_torch_module(
             nodes.append(FrontendNode('sigmoid', (node.args[0].name,), out, shape, dtype))
         elif tgt == 'aten.silu.default':
             nodes.append(FrontendNode('silu', (node.args[0].name,), out, shape, dtype))
-        elif tgt == 'aten.exp.default':
-            nodes.append(FrontendNode('exp', (node.args[0].name,), out, shape, dtype))
-        elif tgt == 'aten.log.default':
-            nodes.append(FrontendNode('log', (node.args[0].name,), out, shape, dtype))
+        elif tgt in ('aten.exp.default', 'aten.log.default', 'aten.log2.default', 'aten.log10.default',
+                     'aten.log1p.default', 'aten.exp2.default', 'aten.expm1.default', 'aten.sign.default'):
+            nodes.append(FrontendNode(tgt.split('.')[1], (node.args[0].name,), out, shape, dtype))
+        elif tgt in ('aten.amax.default', 'aten.amin.default', 'aten.linalg_vector_norm.default'):
+            args = node.args[1:]
+            op = tgt.split('.')[1]
+            if op == 'linalg_vector_norm':
+                if not args or args[0] != 2 or node.kwargs.get('dtype') not in (None, torch.float32):
+                    raise ValueError('Expected an L2 reduction')
+                op, args = 'l2', args[1:]
+            nodes.append(FrontendNode(op, (node.args[0].name,), out, shape, dtype, attrs={
+                'dims': tuple(args[0] or ()) if args else (), 'keepdim': bool(args[1]) if len(args) > 1 else False}))
+        elif tgt in ('aten.repeat.default', 'aten.tile.default'):
+            nodes.append(FrontendNode('tile', (node.args[0].name,), out, shape, dtype,
+                                      attrs={'repeats': tuple(node.args[1])}))
+        elif tgt == 'aten.cumsum.default':
+            if node.kwargs.get('dtype') not in (None, torch.float32):
+                raise ValueError('cumsum requires floating point accumulation')
+            nodes.append(FrontendNode('cumsum', (node.args[0].name,), out, shape, dtype,
+                                      attrs={'dim': int(node.args[1])}))
         elif tgt == 'aten.log1p.default':
             nodes.append(FrontendNode('log1p', (node.args[0].name,), out, shape, dtype))
         elif tgt == 'aten.log2.default':
@@ -374,6 +389,10 @@ def import_torch_module(
             slope = float(slope_arg) if slope_arg is not None else 0.01
             nodes.append(FrontendNode('leaky_relu', (node.args[0].name,), out, shape, dtype,
                                       attrs={'negative_slope': slope}))
+        elif tgt in ('aten.clamp_min.default', 'aten.clamp_max.default'):
+            bound = 'min' if tgt == 'aten.clamp_min.default' else 'max'
+            nodes.append(FrontendNode('clamp', (node.args[0].name,), out, shape, dtype,
+                                      attrs={bound: float(node.args[1])}))
         elif tgt == 'aten.clamp.default':
             lo_arg = node.args[1] if len(node.args) >= 2 and node.args[1] is not None else node.kwargs.get('min', None)
             hi_arg = node.args[2] if len(node.args) >= 3 and node.args[2] is not None else node.kwargs.get('max', None)
@@ -579,9 +598,20 @@ def import_torch_module(
             approx = node.kwargs.get('approximate', 'none')
             op_name = 'gelu_tanh' if approx == 'tanh' else 'gelu_erf'
             nodes.append(FrontendNode(op_name, (node.args[0].name,), out, shape, dtype))
-        elif tgt == 'aten.layer_norm.default':
+        elif tgt in ('aten.layer_norm.default', 'aten.rms_norm.default'):
+            if tuple(node.args[1]) != shape[-1:]:
+                raise ValueError('Normalization requires a single trailing dimension')
             x_n = node.args[0].name
             w_n = node.args[2].name if len(node.args) >= 3 and isinstance(node.args[2], fx.Node) else None
+            if tgt == 'aten.rms_norm.default':
+                eps = node.args[3] if len(node.args) >= 4 else None
+                if eps is None:
+                    eps = torch.finfo(node.args[0].meta['val'].dtype).eps
+                if w_n is None:
+                    w_n = _fresh_torch(out + '_unit_gain')
+                    constants[w_n] = np.ones(shape[-1], dtype='<f4')
+                nodes.append(FrontendNode('rmsnorm', (x_n, w_n), out, shape, dtype, attrs={'epsilon': eps}))
+                continue
             b_n = node.args[3].name if len(node.args) >= 4 and isinstance(node.args[3], fx.Node) else None
             eps = float(node.args[4]) if len(node.args) >= 5 else float(node.kwargs.get('eps', 1e-5))
             if w_n is None and b_n is None:
@@ -604,11 +634,6 @@ def import_torch_module(
                                       attrs={'dim': dim, 'start': half, 'end': 2 * half, 'step': 1}))
             nodes.append(FrontendNode('sigmoid', (b_nm,), sig_nm, shape, dtype))
             nodes.append(FrontendNode('mul', (a_nm, sig_nm), out, shape, dtype))
-        elif tgt == 'aten.rms_norm.default':
-            x_n = node.args[0].name
-            w_n = node.args[2].name if len(node.args) >= 3 and isinstance(node.args[2], fx.Node) else None
-            eps = float(node.args[3]) if len(node.args) >= 4 and node.args[3] is not None else 1e-6
-            nodes.append(FrontendNode('rmsnorm', (x_n, w_n), out, shape, dtype, attrs={'epsilon': eps}))
         elif tgt in ('aten.group_norm.default', 'aten.instance_norm.default'):
             # Instance normalization uses one group per channel.
             instance = tgt == 'aten.instance_norm.default'
@@ -635,6 +660,11 @@ def import_torch_module(
             nodes.append(FrontendNode('view', (node.args[0].name,), out, shape, dtype))
         elif tgt == 'aten.flatten.using_ints':
             nodes.append(FrontendNode('flatten', (node.args[0].name,), out, shape, dtype))
+        elif tgt == 'aten.select.int':
+            data, dim, index = node.args
+            if type(dim) is not int or type(index) is not int:
+                raise Diagnostic(frontend='torch', op=tgt, reason='Select requires a static axis and index')
+            nodes.append(static_select(data.name, out, shapes[data.name], dim, index, dtype))
         elif tgt == 'aten.unsqueeze.default':
             nodes.append(FrontendNode('unsqueeze', (node.args[0].name,), out, shape, dtype))
         elif tgt == 'aten.squeeze.dim':
@@ -645,7 +675,7 @@ def import_torch_module(
         elif tgt == 'aten.permute.default':
             nodes.append(FrontendNode('transpose', (node.args[0].name,), out, shape, dtype,
                                       attrs={'perm': tuple(int(p) for p in node.args[1])}))
-        elif tgt == 'aten.expand.default':
+        elif tgt in ('aten.expand.default', 'aten.expand_as.default'):
             nodes.append(FrontendNode('expand', (node.args[0].name,), out, shape, dtype))
         elif tgt in ('aten._to_copy.default', 'aten.to.dtype', 'aten.type_as.default'):
             # _tensor_dtype normalizes unknown and integer metadata to fp32.
@@ -709,7 +739,16 @@ def import_torch_module(
         elif tgt == '<built-in function getitem>':
             src_tuple = node.args[0].name
             idx = int(node.args[1])
-            if src_tuple in split_specs:
+            if str(node.args[0].target) in ('aten.max.dim', 'aten.min.dim'):
+                if idx == 0:
+                    parent = node.args[0]
+                    op = 'amax' if parent.target == torch.ops.aten.max.dim else 'amin'
+                    nodes.append(FrontendNode(op, (parent.args[0].name,), out, shape, dtype, attrs={
+                        'dims': (parent.args[1],), 'keepdim': len(parent.args) > 2 and parent.args[2]}))
+            elif str(node.args[0].target) == 'aten.unbind.int':
+                data, *dims = node.args[0].args
+                nodes.append(static_select(data.name, out, shapes[data.name], dims[0] if dims else 0, idx, dtype))
+            elif src_tuple in split_specs:
                 src_n, dim, ranges = split_specs[src_tuple]
                 st_i, en_i = ranges[idx]
                 nodes.append(FrontendNode('slice', (src_n,), out, shape, dtype,
@@ -735,11 +774,33 @@ def import_torch_module(
             if mask_arg is not None:
                 # Consult original FX metadata before using any FP32-normalized constants.
                 mask_val = mask_arg.meta.get('val') if isinstance(mask_arg, fx.Node) else None
-                if getattr(mask_val, 'dtype', None) not in (torch.float32, torch.bfloat16):
-                    raise ValueError('SDPA requires an additive FLOAT/BFLOAT16 mask. Boolean masks are unsupported.')
+                mask_name = mask_arg.name
+                if getattr(mask_val, 'dtype', None) == torch.bool and mask_name in constants:
+                    visible = constants[mask_name].astype(bool)
+                    if not visible.any(axis=-1).all():
+                        raise ValueError('Fully masked SDPA rows are unsupported')
+                    mask_name = _fresh_torch(out + '_bias')
+                    constants[mask_name] = np.where(visible, 0., -np.inf).astype('<f4')
+                elif getattr(mask_val, 'dtype', None) not in (torch.float32, torch.bfloat16):
+                    raise ValueError('SDPA requires an additive mask or a static Boolean mask')
                 if is_causal:
                     raise ValueError('SDPA cannot combine an attention mask and is_causal')
-            if dropout_p != 0.0 or enable_gqa or len(q_sh) != 4 or len(k_sh) != 4 or q_sh[-1] != k_sh[-1]:
+            if enable_gqa:
+                v_sh = shapes[v_n]
+                if (len(q_sh) != 4 or len(k_sh) != 4 or k_sh[:3] != v_sh[:3]
+                        or k_sh[0] != q_sh[0] or q_sh[1] % k_sh[1]):
+                    raise ValueError('GQA requires matching KV heads dividing the query head count')
+                repeats = q_sh[1] // k_sh[1]
+                if repeats > 1:
+                    def repeat_heads(src):
+                        dst = _fresh_torch(src + '_heads')
+                        shapes[dst] = (*q_sh[:2], *shapes[src][2:])
+                        nodes.append(FrontendNode('repeat_interleave', (src,), dst, shapes[dst], dtype,
+                                                  attrs={'dim': 1, 'repeats': repeats}))
+                        return dst
+                    k_n, v_n = repeat_heads(k_n), repeat_heads(v_n)
+                    k_sh = shapes[k_n]
+            if dropout_p != 0.0 or len(q_sh) != 4 or len(k_sh) != 4 or q_sh[-1] != k_sh[-1]:
                 nodes.append(FrontendNode(tgt, (q_n, k_n, v_n), out, shape, dtype, attrs=dict(node.kwargs)))
             else:
                 import math as _math
@@ -765,24 +826,31 @@ def import_torch_module(
                     sm_in = ma_nm
                 if isinstance(mask_arg, fx.Node):
                     ma2_nm = f'{out}_sdpa_ext_masked'
-                    nodes.append(FrontendNode('add', (sm_in, mask_arg.name), ma2_nm, sc_sh, dtype))
+                    nodes.append(FrontendNode('add', (sm_in, mask_name), ma2_nm, sc_sh, dtype))
                     sm_in = ma2_nm
                 nodes.append(FrontendNode('softmax', (sm_in,), sm_nm, sc_sh, dtype, attrs={'dim': -1}))
                 nodes.append(FrontendNode('matmul', (sm_nm, v_n), out, shape, dtype, attrs={'transB': 0}))
-        elif tgt == 'aten.conv1d.default':
+        elif tgt in ('aten.conv1d.default', 'aten.conv1d.padding'):
             x_n = node.args[0].name
             w_n = node.args[1].name
             b_n = node.args[2].name if len(node.args) >= 3 and isinstance(node.args[2], fx.Node) else None
             stride = int(node.args[3][0]) if len(node.args) >= 4 else 1
-            pad = int(node.args[4][0]) if len(node.args) >= 5 else 0
+            pad = node.args[4] if len(node.args) >= 5 else (0,)
             dil = int(node.args[5][0]) if len(node.args) >= 6 else 1
+            if isinstance(pad, str):
+                if pad not in ('same', 'valid') or (pad == 'same' and stride != 1):
+                    raise ValueError('Unsupported Conv1d padding')
+                total = dil * (shapes[w_n][-1] - 1) if pad == 'same' else 0
+                left, right = total // 2, total - total // 2
+            else:
+                left = right = int(pad[0])
             groups = int(node.args[6]) if len(node.args) >= 7 else 1
             in_shape = shapes[x_n]
             inps = (x_n, w_n, b_n) if b_n is not None else (x_n, w_n)
             nodes.append(FrontendNode('conv1d', inps, out, shape, dtype, attrs={
                 'input_len': int(in_shape[2]),
                 'stride': stride,
-                'padding': pad,
+                'padding': left, 'padding_end': right,
                 'dilation': dil,
                 'groups': groups,
             }))

@@ -418,10 +418,150 @@ static void test_poison(void) {
     puts("PASS expected RO poison, sticky diagnostic recovery, unmapped quarantine");
 }
 
+static void test_mmu_4ctx_cache(void) {
+    struct opennpu_slot_table t[4];
+    reset();
+    for (unsigned ctx = 0; ctx < 4; ++ctx) {
+        memset(&t[ctx], 0, sizeof(t[ctx]));
+        t[ctx].count = 2;
+        t[ctx].pa_w = 40;
+        t[ctx].slots[0].phys_addr = UINT64_C(0x800000000) + ((uint64_t)ctx << 25);
+        t[ctx].slots[0].flags = OPENNPU_SLOT_FLAG_RO;
+        t[ctx].slots[1].phys_addr = UINT64_C(0x801000000) + ((uint64_t)ctx << 25);
+        t[ctx].slots[1].slot_idx = 1;
+        m.log_count = 0;
+        CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[ctx], ctx, 40, true));
+        CHECK(writes() == 258);
+    }
+    /* Active ctx 3 hit -> 0 CSR writes */
+    m.log_count = 0;
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[3], 3, 40, true));
+    CHECK(writes() == 0);
+    /* Warm switch back to ctx 0, 1, 2 -> exactly 1 MMU_CTRL write each (no 256-entry rewrite) */
+    for (unsigned ctx = 0; ctx < 3; ++ctx) {
+        m.log_count = 0;
+        CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[ctx], ctx, 40, true));
+        CHECK(writes() == 1);
+        CHECK(m.mmu_ctrl == ((ctx << 4) | (ctx << 1) | 1U));
+    }
+    /* Mutating a single entry in ctx 1 forces full 258-write reprogram */
+    t[1].slots[1].phys_addr += OPENNPU_SEG_SIZE;
+    m.log_count = 0;
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[1], 1, 40, true));
+    CHECK(writes() == 258);
+    /* disable_mmu invalidates all 4 cached contexts */
+    CHECK(!opennpu_hal_disable_mmu(&h));
+    m.log_count = 0;
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[0], 0, 40, true));
+    CHECK(writes() == 258);
+    /* Simulate unexpected external PL reset (MMU_CTRL -> 0, all 4 HW tables zeroed):
+     * HAL must detect !(MMU_CTRL & 1), invalidate all cached contexts, and perform a
+     * full 258-write readback-verified reprogram instead of a 1-write warm switch! */
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[1], 1, 40, true));
+    m.mmu_ctrl = 0;
+    memset(m.tbl, 0, sizeof(m.tbl));
+    m.log_count = 0;
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[0], 0, 40, true));
+    CHECK(writes() == 258);
+    CHECK(m.tbl[0][0] == 0xc0000800U && m.tbl[0][1] == 0x80000801U);
+    CHECK(m.mmu_ctrl == 0x01U);
+    /* Verify ctx 1 was ALSO invalidated by the PL reset detection */
+    m.log_count = 0;
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[1], 1, 40, true));
+    CHECK(writes() == 258);
+    CHECK(m.tbl[1][0] == 0xc0000802U);
+    /* PL reset right BEFORE switch_ctx OR dispatch_once MUST be rejected with 0 writes
+     * BOTH on first attempt AND on repeated retries until full program_mmu_ctx reprograms! */
+    m.mmu_ctrl = 0;
+    memset(m.tbl, 0, sizeof(m.tbl));
+    m.log_count = 0;
+    CHECK(opennpu_hal_switch_ctx(&h, 1) == -2);
+    CHECK(opennpu_hal_switch_ctx(&h, 1) == -2);
+    CHECK(writes() == 0 && !m.mmu_ctrl);
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[0], 0, 40, true));
+    m.mmu_ctrl = 0;
+    memset(m.tbl, 0, sizeof(m.tbl));
+    m.log_count = 0;
+    CHECK(opennpu_hal_dispatch_once(&h, &task, &result) == -2);
+    CHECK(opennpu_hal_dispatch_once(&h, &task, &result) == -2);
+    CHECK(opennpu_hal_switch_ctx(&h, 0) == -2);
+    CHECK(writes() == 0 && !result.armed && !m.dma_active && !m.mmu_ctrl);
+    /* Alternate bypass checks:
+     * (a) Reset -> program_mmu_ctx fails readback -> dispatch_once MUST stay blocked with 0 writes.
+     * (b) Reset -> disable_mmu() MUST NOT clear mmu_reset_seen; dispatch_once & switch_ctx stay blocked. */
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[0], 0, 40, true));
+    m.mmu_ctrl = 0;
+    memset(m.tbl, 0, sizeof(m.tbl));
+    h.reg_read = corrupt_read;
+    CHECK(opennpu_hal_program_mmu_ctx(&h, &t[0], 0, 40, true) == -2);
+    h.reg_read = opennpu_hal_mock_read;
+    m.log_count = 0;
+    CHECK(opennpu_hal_dispatch_once(&h, &task, &result) == -2);
+    CHECK(writes() == 0 && !result.armed && !m.dma_active);
+    CHECK(!opennpu_hal_disable_mmu(&h));
+    m.log_count = 0;
+    CHECK(opennpu_hal_switch_ctx(&h, 0) == -2);
+    CHECK(opennpu_hal_dispatch_once(&h, &task, &result) == -2);
+    CHECK(writes() == 0 && !result.armed && !m.dma_active);
+    /* Full clean program_mmu_ctx clears mmu_reset_seen and restores verified translation */
+    CHECK(!opennpu_hal_program_mmu_ctx(&h, &t[0], 0, 40, true));
+    CHECK(m.mmu_ctrl == 0x01U && m.tbl[0][0] == 0xc0000800U);
+    puts("PASS 4-context Seg-MMU cache hit, warm switch, mutation, disable, and PL-reset invalidation");
+}
+
+static void test_sticky_diag_recovery(void) {
+    reset();
+    /* 1. Task-level quiescent CORE_STATUS fault leaves FIRST_ERR_DIAG sticky after ACK & drain */
+    m.inject_done = 0x1001U;
+    m.inject_diag = 0xa0000200U;
+    CHECK(opennpu_hal_dispatch_once(&h, &task, &result) == -10);
+    CHECK(result.quiescent && result.acked && result.drained && !h.quarantined && !m.dma_active);
+    CHECK(m.first_err_diag == 0xa0000200U && m.done_status == 0x1001U);
+    /* Ordinary clean-idle check and unrecovered dispatch MUST fail while 0x098 is sticky */
+    CHECK(opennpu_hal_check_clean_idle(&h) == -10);
+    opennpu_hal_result_t blocked;
+    CHECK(opennpu_hal_dispatch_once(&h, &task, &blocked) == -2);
+    /* 2. Explicit same-owner sticky-diag recovery authorizes ONE clean smoke dispatch */
+    CHECK(!opennpu_hal_arm_sticky_diag_recovery(&h, &result));
+    m.inject_done = 0;
+    m.inject_diag = 0;
+    opennpu_hal_task_t smoke = task;
+    smoke.tag = 0x1234U;
+    CHECK(!opennpu_hal_dispatch_once(&h, &smoke, &result));
+    CHECK(result.quiescent && result.done_status == 0 && result.first_err_diag == 0);
+    CHECK(!opennpu_hal_check_clean_idle(&h));
+    /* 3. Cross-owner CSR sticky-diag recovery clears sticky 0x098 on clean idle hardware */
+    m.first_err_diag = 0xa0000300U;
+    m.done_status = 0x2002U;
+    m.done_tag = 0x4567U;
+    uint32_t pre_diag = 0, pre_done = 0, pre_tag = 0;
+    CHECK(!opennpu_hal_arm_sticky_diag_recovery_from_csr(&h, &pre_diag, &pre_done, &pre_tag));
+    CHECK(pre_diag == 0xa0000300U && pre_done == 0x2002U && pre_tag == 0x4567U);
+    CHECK(!opennpu_hal_dispatch_once(&h, &smoke, &result));
+    CHECK(!opennpu_hal_check_clean_idle(&h));
+    /* 4. Negative controls: MUST refuse recovery if core is BUSY/FATAL or MMU is faulted/inflight */
+    m.first_err_diag = 0xa0000400U;
+    m.status = 0x01U;
+    CHECK(opennpu_hal_arm_sticky_diag_recovery_from_csr(&h, NULL, NULL, NULL) == -2);
+    m.status = 0x04U;
+    CHECK(opennpu_hal_arm_sticky_diag_recovery_from_csr(&h, NULL, NULL, NULL) == -2);
+    m.status = 0x00U;
+    m.mmu_status = 0x431U;
+    CHECK(opennpu_hal_arm_sticky_diag_recovery_from_csr(&h, NULL, NULL, NULL) == -2);
+    m.mmu_status = 0x404U;
+    CHECK(opennpu_hal_arm_sticky_diag_recovery_from_csr(&h, NULL, NULL, NULL) == -2);
+    m.mmu_status = 0x400U;
+    h.quarantined = true;
+    CHECK(opennpu_hal_arm_sticky_diag_recovery_from_csr(&h, NULL, NULL, NULL) == -1);
+    puts("PASS sticky FIRST_ERR_DIAG (0x098) clean-smoke recovery and busy/fault refusal");
+}
+
 int main(void) {
     test_uio();
     test_identity();
     test_mmu();
+    test_mmu_4ctx_cache();
+    test_sticky_diag_recovery();
     test_locked();
     test_gate();
     test_order();

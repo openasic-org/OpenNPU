@@ -6,7 +6,7 @@
     "bram36": 912,
     "dsp": 2520
   },
-  "entry_count": 8,
+  "entry_count": 13,
   "entries": [
     {
       "schema_version": "opennpu.benchmark.v1",
@@ -98,6 +98,47 @@
     },
     {
       "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-yolov8n-160m",
+      "design_name": "OpenNPU v1.0 (160 MHz)",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 13,
+      "workload": "YOLOv8n COCO-80 (11-stage 320x320, 160 MHz)",
+      "family": "CNN",
+      "precision": "BF16",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 159.984008,
+      "throughput_value": 37.84,
+      "throughput_unit": "FPS",
+      "latency_ms": 26.43,
+      "board_power_w": 4.56,
+      "resources": {
+        "lut": 201182,
+        "bram36": 637.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_yolov8n_160m.json",
+      "receipt_sha256": "18afda14b1a8287d42b8797a2f8d59e3b86cf4d7864dde38eb89c067da50df4f",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "COCO-80 320x320 object detection on the same 160/320 MHz bitstream: 26.43 ms pure PL compute (37.84 FPS PL-only), 486.7 ms warm board E2E (2.06 FPS E2E), 4.56 W 18-rail board power, 5/5 matched vs FP32 (IoU >= 0.995, Mean IoU 0.9983), 0 evictions. External AGPL-3.0 weights not redistributed.",
+      "derived": {
+        "lut_pct": 73.4,
+        "bram_pct": 69.9,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 8.298,
+        "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
       "id": "opennpu-v1-zcu102-whisper-tiny",
       "design_name": "OpenNPU v1.0",
       "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
@@ -183,6 +224,47 @@
     },
     {
       "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-visage-all77-b13",
+      "design_name": "OpenNPU v1.0 (B13 + C11)",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 13,
+      "workload": "Visage-Image all-77 B13 (107 dispatches, 256x256)",
+      "family": "Diffusion",
+      "precision": "BF16",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 139.986007,
+      "throughput_value": 23.48,
+      "throughput_unit": "img/min",
+      "latency_ms": 2554.95,
+      "board_power_w": 5.36,
+      "resources": {
+        "lut": 207885,
+        "bram36": 636.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_visage_all77_b13_140m.json",
+      "receipt_sha256": "a9dde23ffb6294a4034a025694ad33f3ebd4b81723aac7f66df43e3b8a37ed60",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Same frozen 140 MHz bitstream with B13 compiler + PL-first C11 resident runtime: 1.040x faster PL, 1.925x faster wall-clock (112.3 s vs 216.2 s), -36.3% dispatch energy, PSNR 58.93 dB.",
+      "derived": {
+        "lut_pct": 75.85,
+        "bram_pct": 69.79,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 4.381,
+        "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
       "id": "opennpu-v1-zcu102-visage-all77",
       "design_name": "OpenNPU v1.0",
       "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
@@ -219,7 +301,7 @@
         "bram_pct": 69.79,
         "dsp_pct": 13.57,
         "throughput_per_w": 4.525,
-        "pareto_frontier": true
+        "pareto_frontier": false
       }
     },
     {
@@ -260,7 +342,130 @@
         "bram_pct": 69.79,
         "dsp_pct": 13.57,
         "throughput_per_w": 4.811,
+        "pareto_frontier": false
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-clip-vit-b32-160m",
+      "design_name": "OpenNPU v1.0 (160 MHz)",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 13,
+      "workload": "CLIP ViT-B/32 (13-stage Vision Encoder, 160 MHz)",
+      "family": "ViT/Audio",
+      "precision": "BF16",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 159.984008,
+      "throughput_value": 12.79,
+      "throughput_unit": "FPS",
+      "latency_ms": 78.16,
+      "board_power_w": 4.67,
+      "resources": {
+        "lut": 201182,
+        "bram36": 637.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_clip_vit_b32_160m.json",
+      "receipt_sha256": "1b3063c8a2a1cbb97a029220d9b27d0876f8eb49c50ab771bc27fd6948ff187e",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Real-weight OpenAI CLIP ViT-B/32 on 160/320 MHz bitstream; 1.140x PL speedup vs 140 MHz, FP32 cosine 0.999986, bit-exact to Verilator RTL.",
+      "derived": {
+        "lut_pct": 73.4,
+        "bram_pct": 69.9,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 2.739,
         "pareto_frontier": true
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-realesrgan-x2plus-160m",
+      "design_name": "OpenNPU v1.0 (160 MHz)",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 13,
+      "workload": "Real-ESRGAN x2plus (71-stage RRDB 32->64 tile, 160 MHz)",
+      "family": "CNN",
+      "precision": "BF16",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 159.984008,
+      "throughput_value": 12.35,
+      "throughput_unit": "FPS",
+      "latency_ms": 80.98,
+      "board_power_w": 4.54,
+      "resources": {
+        "lut": 201182,
+        "bram36": 637.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_realesrgan_x2plus_160m.json",
+      "receipt_sha256": "e00a8587ab5011252edb3708f0a2cce10f06597e46cf3c8a965674c183ee2948",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "23-block RRDBNet super-resolution on 160/320 MHz bitstream; PSNR 59.24 dB vs PyTorch FP32, 1.126x PL speedup vs 140 MHz, bit-exact to Verilator RTL.",
+      "derived": {
+        "lut_pct": 73.4,
+        "bram_pct": 69.9,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 2.72,
+        "pareto_frontier": false
+      }
+    },
+    {
+      "schema_version": "opennpu.benchmark.v1",
+      "id": "opennpu-v1-zcu102-resnet50-160m",
+      "design_name": "OpenNPU v1.0 (160 MHz)",
+      "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+      "board": "ZCU102",
+      "fpga_part": "xczu9eg-ffvb1156-2-e",
+      "evidence_tier": "Tier-2",
+      "single_bitstream_general": true,
+      "model_families_supported": 13,
+      "workload": "ResNet-50 B13 (18-stage ImageNet, 160 MHz)",
+      "family": "CNN",
+      "precision": "BF16",
+      "scope_type": "whole_network_silicon",
+      "clock_mhz": 159.984008,
+      "throughput_value": 10.85,
+      "throughput_unit": "FPS",
+      "latency_ms": 92.16,
+      "board_power_w": 4.64,
+      "resources": {
+        "lut": 201182,
+        "bram36": 637.5,
+        "dsp": 342
+      },
+      "receipt_path": "receipts/wholenet_resnet50_160m.json",
+      "receipt_sha256": "795425d6e311d3dd62ec4b62211a901de596c874218846de8dfd38b3900258ee",
+      "receipt_recompute": {
+        "mode": "wholenet_cycles"
+      },
+      "source_url": null,
+      "repro_command": null,
+      "citation": null,
+      "notes": "Hot-swapped 160/320 MHz bitstream (rtl_160m), zero model recompile, 1.131x PL speedup vs 140 MHz, bit-exact to 140 MHz & Verilator RTL.",
+      "derived": {
+        "lut_pct": 73.4,
+        "bram_pct": 69.9,
+        "dsp_pct": 13.57,
+        "throughput_per_w": 2.338,
+        "pareto_frontier": false
       }
     },
     {

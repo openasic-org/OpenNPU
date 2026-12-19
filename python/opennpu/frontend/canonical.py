@@ -190,6 +190,7 @@ _NCT_UNARY = frozenset({
     'silu', 'quickgelu', 'gelu_tanh', 'gelu_erf', 'relu', 'leaky_relu', 'clamp',
     'hardswish', 'hardsigmoid', 'mish', 'sigmoid', 'tanh', 'exp', 'log', 'erf',
     'sqrt', 'rsqrt', 'abs', 'square', 'reciprocal', 'softplus', 'pow', 'neg',
+    'log2', 'log10', 'exp2', 'expm1', 'log1p', 'sign', 'softsign',
     'floor', 'ceil', 'round', 'sin', 'cos', 'log_sigmoid', 'hardshrink', 'elu', 'celu', 'selu',
 })
 _NCT_VIEWS = frozenset({'contiguous', 'clone', 'cast_fp32', 'view', 'reshape'})
@@ -211,6 +212,15 @@ def _nct_exit(node: FrontendNode) -> bool:
     return all(d in (-2, -1, 1, 2) for d in dims) and {d % 3 for d in dims} == {1, 2}
 
 
+def _matrix_transpose(node):
+    if len(node.shape) == 3 and node.shape[0] == 1:
+        return _nct_exit(node)
+    if node.op != 'transpose' or len(node.shape) != 2:
+        return False
+    return (node.attrs.get('perm') == (1, 0) or
+            node.attrs.get('dim0', 0) % 2 != node.attrs.get('dim1', 0) % 2)
+
+
 def nct_layouts(graph: FrontendGraph, nodes: list[FrontendNode]) -> set[str]:
     """Compute storage on the original SSA, before decomposing or fusing any op."""
     shapes = {key: spec[0] for key, spec in graph.inputs.items()}
@@ -219,6 +229,8 @@ def nct_layouts(graph: FrontendGraph, nodes: list[FrontendNode]) -> set[str]:
     # cannot retroactively change the output layout of its producer.
     nct.update(n.inputs[0] for n in nodes if nct_spatial(n) and n.inputs[0] in graph.inputs
                and n.inputs[0] not in graph.input_layouts and not n.attrs.get('from_rows'))
+
+    spatial_inputs = {n.inputs[0] for n in nodes if nct_spatial(n)}
 
     def compatible(name, shape):
         if name in nct:
@@ -230,6 +242,10 @@ def nct_layouts(graph: FrontendGraph, nodes: list[FrontendNode]) -> set[str]:
 
     for node in nodes:
         shape = shapes[node.output] = node.shape
+        if (len(shape) == 3 and shape[0] == 1 and _nct_exit(node)
+                and node.inputs[0] not in nct and node.output in spatial_inputs):
+            nct.add(node.output)
+            continue
         if nct_spatial(node):
             nct.add(node.output)
             continue
@@ -242,6 +258,94 @@ def nct_layouts(graph: FrontendGraph, nodes: list[FrontendNode]) -> set[str]:
             if all(compatible(i, shape) for i in node.inputs):
                 nct.add(node.output)
     return nct
+
+
+_IMAGE_OPS = frozenset({
+    'conv2d', 'conv_transpose2d', 'bilinear', 'maxpool2d', 'avgpool2d',
+    'nearest_nchw', 'groupnorm', 'pad', 'pixel_shuffle', 'flip', 'roll',
+})
+
+
+def _image_op(node):
+    if node.op in ('roll', 'flip') and len(node.shape) == 4 and 3 not in {d % 4 for d in node.attrs['dims']}:
+        return False
+    return node.op in _IMAGE_OPS or (node.op == 'linear' and node.attrs.get('from_conv2d'))
+
+
+def _image_reduction(node):
+    return (node.op in ('sum', 'mean', 'var', 'std', 'amax', 'amin', 'l2')
+            and {d % 4 for d in node.attrs.get('dims', ())} == {2, 3})
+
+
+def image_layouts(graph: FrontendGraph, nodes: list[FrontendNode]) -> dict[str, str]:
+    """Prove which source tensors may use [H*W,C] storage before any fusion.
+
+    Only inputs may choose a packing. An operation consuming a logical last
+    axis cannot retroactively relabel the tensor produced by a convolution.
+    Explicit NHWC is contiguous and may always revert to ordinary rows.
+    """
+    shapes = {k: spec[0] for k, spec in graph.inputs.items()}
+    shapes.update((n.output, n.shape) for n in nodes)
+    layouts = dict(graph.input_layouts)
+    need_image = set()
+    for n in nodes:
+        if not n.inputs or len(shapes.get(n.inputs[0], ())) != 4:
+            continue
+        perm = tuple(n.attrs.get('perm', ()))
+        if _image_op(n) or _image_reduction(n) or perm == (0, 2, 3, 1):
+            need_image.add(n.inputs[0])
+        elif perm == (0, 3, 1, 2) and n.inputs[0] in graph.inputs:
+            layouts.setdefault(n.inputs[0], 'nhwc')
+    for n in reversed(nodes):
+        if n.output in need_image and n.op in _NCT_UNARY | _NCT_BINARY | _NCT_VIEWS | {'slice', 'cat', 'roll', 'flip'}:
+            need_image.update(i for i in n.inputs if len(shapes.get(i, ())) == 4)
+    for name, (shape, _) in graph.inputs.items():
+        if len(shape) == 4:
+            layouts.setdefault(name, 'nchw' if name in need_image else 'rows')
+
+    for n in nodes:
+        if len(n.shape) < 4:
+            continue
+        out = n.output
+        layouts[out] = 'rows'
+        if len(n.shape) != 4 or n.shape[0] != 1 or not n.inputs:
+            continue
+        src = n.inputs[0]
+        before = shapes.get(src, ())
+        order = layouts.get(src)
+        perm = tuple(n.attrs.get('perm', ()))
+        if _image_op(n) or _image_reduction(n):
+            layouts[out] = 'nchw'
+        elif n.op in ('roll', 'flip') and order == 'nchw' and all(d % 4 >= 2 for d in n.attrs['dims']):
+            layouts[out] = order
+        elif n.op == 'transpose':
+            if perm == (0, 2, 3, 1) and order == 'nchw':
+                layouts[out] = 'nhwc'
+            elif perm == (0, 3, 1, 2) and order in ('rows', 'nhwc'):
+                layouts[out] = 'nchw'
+        elif n.op in _NCT_VIEWS:
+            if order == 'nchw' and before[:2] == n.shape[:2] and math.prod(before) == math.prod(n.shape):
+                layouts[out] = order
+            elif order == 'nhwc' and before[-1] == n.shape[-1]:
+                layouts[out] = order
+            elif n.shape[2:] == (1, 1) and before == (1, n.shape[1]):
+                # A channel gate has one pixel, so both orders coincide.
+                layouts[out] = 'nchw'
+        elif n.op in _NCT_UNARY and len(n.inputs) == 1 and before == n.shape:
+            layouts[out] = order or 'rows'
+        elif n.op in _NCT_BINARY or n.op in ('slice', 'cat'):
+            runtime = [i for i in n.inputs if i not in graph.constants]
+            orders = {layouts.get(i) for i in runtime}
+            if orders == {'nchw'} and (
+                    (n.op in ('slice', 'cat') and len(runtime) == len(n.inputs))
+                    or (n.op in _NCT_BINARY and all(shapes[i] in (n.shape, (1, n.shape[1], 1, 1))
+                                                   for i in runtime))):
+                layouts[out] = 'nchw'
+            elif orders == {'nhwc'}:
+                layouts[out] = 'nhwc'
+        elif n.op in ('linear', 'layernorm') and order == 'nhwc':
+            layouts[out] = 'nhwc'
+    return layouts
 
 
 @dataclass
@@ -321,6 +425,18 @@ def _is_scalar_const(constants: dict[str, np.ndarray], name: str) -> float | Non
     return None
 
 
+def static_select(src, output, shape, dim, index, dtype='fp32'):
+    """Select one coordinate and remove exactly its axis."""
+    if not -len(shape) <= dim < len(shape):
+        raise ValueError(f'Select axis {dim} out of bounds for rank {len(shape)}')
+    dim %= len(shape)
+    size = shape[dim]
+    if not -size <= index < size:
+        raise ValueError(f'Select index {index} out of bounds for axis {dim} of size {size}')
+    return FrontendNode('select', (src,), output, shape[:dim] + shape[dim+1:], dtype,
+                        attrs={'dim': dim, 'index': index % size})
+
+
 def contraction(equation, inputs, output, shape, shapes, constants):
     """Recognize contractions by axis roles, independent of the index spelling."""
     if isinstance(equation, bytes):
@@ -371,6 +487,7 @@ def _fuse_frontend_patterns(
     fgraph: FrontendGraph,
     *,
     nct: set[str],
+    layouts: dict[str, str],
     sparse_moe_mode: str = 'dense_gather',
     hw_profile: str = 'opennpu_v1',
 ) -> tuple[list[FrontendNode], list[str], dict[str, np.ndarray]]:
@@ -435,6 +552,28 @@ def _fuse_frontend_patterns(
     ordered = []
     rows = {}
     for n in nodes:
+        # Preserve packed image aliases only for the proven operations.
+        # A projection after a flatten can instead permute its static K axis.
+        packed = [i for i in n.inputs if layouts.get(i) == 'nchw']
+        if packed and layouts.get(n.output) not in ('nchw', 'nhwc') and not _image_reduction(n):
+            deferred = (n.op in ('flatten', 'view', 'reshape', 'squeeze') and
+                        (len(n.shape) == 2 or (len(n.shape) == 3 and n.shape[0] == 1)))
+            if not deferred:
+                for src in packed:
+                    if src not in rows:
+                        _, c, h, w = source_shapes[src]
+                        planar = _fresh_fuse(src + '_planar')
+                        rows[src] = _fresh_fuse(src + '_rows')
+                        ordered.append(FrontendNode('image_to_rows', (src,), planar, (c, h * w)))
+                        ordered.append(FrontendNode('view', (planar,), rows[src], source_shapes[src],
+                                                    attrs={'contiguous_rows': True}))
+                    n = replace(n, inputs=tuple(rows[src] if i == src else i for i in n.inputs))
+        if (n.inputs and len(source_shapes.get(n.inputs[0], ())) == 4
+                and (_image_op(n) or _image_reduction(n)) and not packed):
+            raise UnsupportedGraph(f'{n.op} requires a packed NCHW input')
+        if ((n.op == 'unsqueeze' and len(n.shape) == 4)
+                or (n.op == 'squeeze' and len(source_shapes.get(n.inputs[0], ())) == 4)):
+            n = replace(n, op='view')
         if n.output in nct and not nct_spatial(n):
             _, channels, time = n.shape
             inputs = []
@@ -445,7 +584,7 @@ def _fuse_frontend_patterns(
                     src = channel
                 inputs.append(src)
             n = replace(n, inputs=tuple(inputs), shape=(time, channels),
-                        op='view' if n.op in _NCT_VIEWS else n.op)
+                        op='view' if n.op in _NCT_VIEWS or _nct_exit(n) else n.op)
         elif any(i in nct for i in n.inputs) and not _nct_exit(n):
             inputs = []
             for slot, src in enumerate(n.inputs):
@@ -646,6 +785,85 @@ def _fuse_frontend_patterns(
         gate = emit('clamp', delta, min=0., max=step)
         emit('mul', x, emit('mul', gate, scalar=1. / step), out=n.output)
 
+    def expand_math(n, x, emit):
+        if n.op == 'sign':
+            # Saturate before scaling, even for the smallest FP32 subnormal.
+            tiny = 2. ** -125
+            unit = emit('mul', emit('clamp', x, min=-tiny, max=tiny), scalar=1. / tiny)
+            emit('clamp', emit('mul', unit, scalar=2. ** 24), min=-1., max=1., out=n.output)
+        elif n.op == 'softsign':
+            emit('mul', x, emit('reciprocal', emit('add', emit('abs', x), scalar=1.)), out=n.output)
+        elif n.op == 'exp2':
+            emit('exp', emit('mul', x, scalar=math.log(2.)), out=n.output)
+        elif n.op == 'expm1':
+            emit('add', emit('exp', x), scalar=-1., out=n.output)
+        elif n.op == 'log1p':
+            emit('log', emit('add', x, scalar=1.), out=n.output)
+        else:
+            emit('mul', emit('log', x), scalar=1. / math.log(2 if n.op == 'log2' else 10), out=n.output)
+
+    def expand_reduction(n, x, emit):
+        source = source_shape(x)
+        dims = tuple(d % len(source) for d in n.attrs['dims'])
+        spatial = len(source) == 4 and set(dims) == {2, 3}
+        if n.op == 'l2' and len(source) == 4 and source[0] == 1 and set(dims) == {1, 2}:
+            # Fold contiguous spatial rows without transposing channels.
+            rows = emit('reshape', x, shape=(source[1] * source[2], source[3]))
+            squares = emit('square', rows, shape=(source[1] * source[2], source[3]))
+            total = emit('sum', squares, dims=(0,), keepdim=True)
+            emit('sqrt', total, out=n.output)
+            return
+        if not spatial and dims != (len(source) - 1,):
+            raise UnsupportedGraph(f'{n.op} requires a last-axis or spatial reduction')
+        if n.op == 'l2':
+            total = emit('sum', emit('square', x, shape=source), **n.attrs)
+            emit('sqrt', total, out=n.output)
+            return
+        if n.op == 'amin':
+            x = emit('mul', x, scalar=-1., shape=source)
+        out = n.output if n.op == 'amax' else None
+        if spatial:
+            if source[0] != 1:
+                raise UnsupportedGraph('Spatial extrema require batch-one NCHW')
+            result = emit('adaptive_pool', x, shape=(1, source[1]), input_hw=source[2:],
+                          out_hw=(1, 1), maximum=True, out=out)
+        else:
+            result = emit('amax', x, out=out, **n.attrs)
+        if n.op == 'amin':
+            emit('mul', result, scalar=-1., out=n.output)
+
+    def expand_sequence(n, x, emit):
+        source = source_shape(x)
+        if n.op == 'cumsum':
+            width = source[-1]
+            if n.attrs['dim'] not in (-1, len(source) - 1) or not 1 <= width <= 256:
+                raise UnsupportedGraph('cumsum requires a last axis of length 1..256')
+            weight = _fresh_fuse(n.output + '_prefix')
+            constants[weight] = np.tri(width, dtype='<f4')
+            emit('linear', x, weight, transB=1, out=n.output)
+            return
+        reps = n.attrs['repeats']
+        rank = max(len(source), len(reps))
+        reps = (1,) * (rank - len(reps)) + reps
+        padded = (1,) * (rank - len(source)) + source
+        if min(reps) < 1 or tuple(d * r for d, r in zip(padded, reps)) != n.shape:
+            raise UnsupportedGraph('Invalid tile repeats')
+        rows = np.arange(math.prod(source[:-1])).reshape(source[:-1])
+        perm = np.tile(rows, reps[:-1])
+        result = emit('row_permute', x, shape=(*n.shape[:-1], source[-1]),
+                      perm=tuple(map(int, perm.flat)), out=n.output if reps[-1] == 1 else None)
+        if reps[-1] > 1:
+            if source[-1] % 8 == 0:
+                emit('cat', *([result] * reps[-1]), dim=-1, out=n.output)
+            else:
+                # DMA concatenation would copy interior alignment lanes.
+                width = source[-1]
+                if width * n.shape[-1] > 1 << 20:
+                    raise UnsupportedGraph('Unaligned tile projection exceeds the weight budget')
+                weight = _fresh_fuse(n.output + '_repeat')
+                constants[weight] = np.tile(np.eye(width, dtype='<f4'), (reps[-1], 1))
+                emit('linear', result, weight, transB=1, out=n.output)
+
     def expand_index(n, x, emit):
         shape = source_shape(x)
         if n.op == 'argmin':
@@ -655,6 +873,9 @@ def _fuse_frontend_patterns(
         expanded.append(replace(n, op='argmax', inputs=(normalized,)))
 
     expanders = {
+        **dict.fromkeys(('log2', 'log10', 'log1p', 'exp2', 'expm1', 'sign', 'softsign'), expand_math),
+        'amax': expand_reduction, 'amin': expand_reduction, 'l2': expand_reduction,
+        'tile': expand_sequence, 'cumsum': expand_sequence,
         'bilinear': expand_spatial, 'conv_transpose2d': expand_spatial,
         'round': expand_round, 'ceil': expand_round, 'floor': expand_round,
         'sin': expand_trig, 'cos': expand_trig, 'var': expand_variance, 'std': expand_variance,
@@ -667,7 +888,15 @@ def _fuse_frontend_patterns(
     def expand_node(node):
         def emit(op, *args, shape=None, out=None, **attrs):
             name = out or _fresh_fuse(f'{node.output}_{op}')
-            expanded.append(FrontendNode(op, args, name, shape if shape is not None else node.shape,
+            target = node.shape if shape is None else shape
+            # Spatial statistics and pointwise expansions use the same axes
+            # as the source. Record intermediate names before folding ranks.
+            if len(target) == 4 and name != node.output:
+                if _image_reduction(node):
+                    layouts[name] = 'nchw'
+                elif node.op in _NCT_UNARY:
+                    layouts[name] = layouts.get(node.output, 'rows')
+            expanded.append(FrontendNode(op, args, name, target,
                                          attrs=dict(attrs, keep_fp32=True)))
             return name
 
@@ -1794,21 +2023,17 @@ def _fuse_frontend_patterns(
     # row-by-row on [H*W, C] without extra transposes!
     by_out, users = build_maps(nodes)
     replaced, dead = {}, set()
-    nhwc_4d_nodes = {k for k, layout in fgraph.input_layouts.items() if layout == 'nchw'}
-    explicit_nhwc = {k for k, layout in fgraph.input_layouts.items() if layout == 'nhwc'}
-    nhwc_4d_nodes.update(explicit_nhwc)
     for n in nodes:
         # Preserve the original shape before the spatial rewrite drops two
         # axes. A source-level NHWC permutation already has the right order.
         if n.inputs and n.op in ('flatten', 'view', 'reshape', 'squeeze') and len(n.shape) < 4:
             src = n.inputs[0]
-            source = by_out[src].shape if src in by_out else fgraph.inputs.get(src, ((),))[0]
-            if (len(source) == 4 and source[0] == 1 and src not in explicit_nhwc
-                    and (src in nhwc_4d_nodes or src in fgraph.inputs)):
+            source = source_shapes.get(src, ())
+            if len(source) == 4 and layouts.get(src) == 'nchw':
                 replaced[n.output] = replace(n, op='spatial_view', attrs={'nchw': source})
                 continue
         if (n.op in ('flip', 'roll', 'pixel_shuffle', 'pad') and len(n.shape) in (3, 4)
-                and n.shape[0] == 1 and (n.op in ('pad', 'pixel_shuffle') or n.inputs[0] in nhwc_4d_nodes)):
+                and n.shape[0] == 1 and (n.op in ('pad', 'pixel_shuffle') or layouts.get(n.inputs[0]) == 'nchw')):
             _, channels, *spatial = n.shape
             attrs = dict(n.attrs, spatial=tuple(spatial))
             if n.op in ('flip', 'roll'):
@@ -1821,8 +2046,6 @@ def _fuse_frontend_patterns(
                                                   attrs={'perm': tuple(map(int, ids.flat))})
             else:
                 replaced[n.output] = replace(n, shape=(math.prod(spatial), channels), attrs=attrs)
-            if len(n.shape) == 4:
-                nhwc_4d_nodes.add(n.output)
         elif n.op == 'conv2d' and len(n.shape) == 4 and n.shape[0] == 1:
             _, co, oh, ow = n.shape
             ih, iw = n.attrs['input_hw']
@@ -1838,14 +2061,12 @@ def _fuse_frontend_patterns(
                 constants[w2d_name] = np.ascontiguousarray(w_arr[:, :, 0, 0], dtype='<f4')
                 inps = (n.inputs[0], w2d_name, n.inputs[2]) if len(n.inputs) >= 3 else (n.inputs[0], w2d_name)
                 replaced[n.output] = FrontendNode('linear', inps, n.output, (oh * ow, co), n.dtype, attrs={'transB': 1, 'from_conv2d': True})
-                nhwc_4d_nodes.add(n.output)
                 fusions.append(f'pointwise_conv1x1_to_linear:{n.output}')
             else:
                 replaced[n.output] = FrontendNode(
                     'conv2d_nhwc_flat', n.inputs, n.output, (oh * ow, co), n.dtype,
                     attrs=dict(n.attrs, out_hw=(oh, ow)),
                 )
-                nhwc_4d_nodes.add(n.output)
                 fusions.append(f'spatial_conv2d_nhwc:{n.output}(groups={groups})')
         elif n.op in ('avgpool2d', 'maxpool2d') and n.attrs.get('adaptive') and n.shape[0] == 1:
             _, c, oh, ow = n.shape
@@ -1853,7 +2074,6 @@ def _fuse_frontend_patterns(
                 'adaptive_pool', n.inputs, n.output, (oh * ow, c), n.dtype,
                 attrs=dict(input_hw=n.attrs['input_hw'], out_hw=(oh, ow), maximum=n.op == 'maxpool2d'),
             )
-            nhwc_4d_nodes.add(n.output)
         elif n.op in ('avgpool2d', 'avgpool1d') and n.shape[0] == 1:
             _, c_ch, oh, ow = n.shape if len(n.shape) == 4 else (*n.shape, 1)
             ih, iw = n.attrs['input_hw']
@@ -1874,8 +2094,6 @@ def _fuse_frontend_patterns(
                     'from_nct_conv1d': n.op == 'avgpool1d',
                 },
             )
-            if n.op == 'avgpool2d':
-                nhwc_4d_nodes.add(n.output)
             fusions.append(f'spatial_avgpool2d_dwconv:{n.output}(hw={ih}x{iw}->{oh}x{ow},k={kh}x{kw},C={c_ch})')
         elif n.op in ('maxpool2d', 'maxpool1d') and n.shape[0] == 1:
             _, c_ch, oh, ow = n.shape if len(n.shape) == 4 else (*n.shape, 1)
@@ -1884,93 +2102,25 @@ def _fuse_frontend_patterns(
                 'maxpool2d_nhwc_flat', n.inputs, n.output, (oh * ow, c_ch), n.dtype,
                 attrs=dict(n.attrs, out_hw=(oh, ow), from_nct_conv1d=n.op == 'maxpool1d'),
             )
-            if n.op == 'maxpool2d':
-                nhwc_4d_nodes.add(n.output)
             fusions.append(f'spatial_maxpool2d_nhwc:{n.output}(hw={ih}x{iw}->{oh}x{ow},C={c_ch})')
         elif n.op in ('groupnorm', 'nearest_nchw') and len(n.shape) == 4 and n.shape[0] == 1:
             _, channels, height, width = n.shape
-            source_image = n.inputs[0]
-            if source_image in nhwc_4d_nodes or source_image in fgraph.inputs:
-                kind = 'groupnorm_nhwc' if n.op == 'groupnorm' else n.op
-                replaced[n.output] = FrontendNode(
-                    kind, n.inputs, n.output, (height * width, channels),
-                    n.dtype, attrs=dict(n.attrs),
-                )
-                nhwc_4d_nodes.add(n.output)
-        elif len(n.shape) == 4 and n.shape[0] == 1 and any(i in nhwc_4d_nodes for i in n.inputs):
-            # Track actual NHWC vs NCHW channel/spatial dims:
-            # `transpose(perm=(0,2,3,1))` outputs shape [1, H, W, C], whereas NCHW nodes have [1, C, H, W]!
-            if n.op == 'transpose' and n.attrs.get('perm') == (0, 2, 3, 1):
-                _, h, w, c = n.shape
-                replaced[n.output] = FrontendNode('view', n.inputs, n.output, (h * w, c), n.dtype)
-                nhwc_4d_nodes.add(n.output)
-                explicit_nhwc.add(n.output)
-                fusions.append(f'elide_nhwc_transpose:{n.output}')
-            elif n.op == 'transpose' and n.attrs.get('perm') == (0, 3, 1, 2):
-                _, c, h, w = n.shape
-                replaced[n.output] = FrontendNode('view', n.inputs, n.output, (h * w, c), n.dtype)
-                nhwc_4d_nodes.add(n.output)
-                fusions.append(f'elide_nchw_transpose:{n.output}')
-            elif n.op in ('layernorm', 'linear') and n.inputs[0] in explicit_nhwc:
-                explicit_nhwc.add(n.output)
-                # LayerNorm on [1, H, W, C] already has trailing axis C!
-                _, h, w, c = n.shape
-                replaced[n.output] = FrontendNode(n.op, n.inputs, n.output, (h * w, c), n.dtype, attrs=dict(n.attrs))
-                nhwc_4d_nodes.add(n.output)
-            elif n.op in ('slice', 'cat'):
-                # Preserve 4D shape metadata so channel-axis dim=1 maps cleanly to SliceCols/ConcatCols
-                nhwc_4d_nodes.add(n.output)
-            elif n.op in ('view', 'reshape', 'clone', 'contiguous', 'cast_fp32'):
-                # Only propagate NHWC flat layout across a 4D view when channel count `C` AND
-                # total spatial pixel count `H*W` are strictly preserved (prevents cross-channel NCHW corruption!).
-                _, c, h, w = n.shape
-                in_nd = by_out.get(n.inputs[0])
-                in_sh = in_nd.shape if in_nd is not None else (fgraph.inputs[n.inputs[0]][0] if n.inputs[0] in fgraph.inputs else ())
-                if n.inputs[0] in explicit_nhwc and in_sh == n.shape:
-                    explicit_nhwc.add(n.output)
-                    _, h, w, c = n.shape
-                elif not (len(in_sh) == 4 and in_sh[:2] == (1, c) and in_sh[2] * in_sh[3] == h * w):
-                    raise Diagnostic(frontend=fgraph.source_frontend, op=n.op, node=n.output,
-                                     reason='Reshaping spatial channels requires a layout conversion')
-                replaced[n.output] = FrontendNode('view', n.inputs, n.output, (h * w, c), n.dtype)
-                nhwc_4d_nodes.add(n.output)
-            elif n.op in (
-                'add', 'sub', 'mul', 'silu', 'quickgelu', 'gelu_tanh', 'gelu_erf', 'swiglu',
-                'relu', 'leaky_relu', 'clamp', 'hardswish', 'hardsigmoid', 'mish', 'sigmoid', 'tanh', 'exp', 'softplus',
-                'log', 'erf', 'sqrt', 'rsqrt', 'abs', 'square', 'reciprocal',
-            ):
-                if any(i in explicit_nhwc for i in n.inputs):
-                    explicit_nhwc.add(n.output)
-                    _, h, w, c = n.shape
-                else:
-                    _, c, h, w = n.shape
-                attrs = dict(n.attrs)
-                if n.output not in explicit_nhwc:
-                    attrs['nchw'] = n.shape
-                replaced[n.output] = FrontendNode(n.op, n.inputs, n.output, (h * w, c), n.dtype, attrs=attrs)
-                nhwc_4d_nodes.add(n.output)
-        elif (
-            n.op == 'transpose'
-            and len(n.shape) == 4
-            and n.shape[0] == 1
-            and n.attrs.get('perm') == (0, 3, 1, 2)
-        ):
-            # Generic zero-cycle NHWC bridge: `2D (H*W, C) -> view(1, H, W, C) -> permute(0, 3, 1, 2)`
-            # feeds straight into downstream NHWC Conv2d/DepthwiseConv without physical transpose!
-            src_node = by_out.get(n.inputs[0])
-            _, c, h, w = n.shape
-            if (
-                src_node is not None
-                and src_node.op in ('view', 'reshape')
-                and src_node.shape == (1, h, w, c)
-            ):
-                prev_node = by_out.get(src_node.inputs[0])
-                if prev_node is not None and prev_node.shape == (h * w, c):
-                    replaced[n.output] = FrontendNode('view', (prev_node.output,), n.output, (h * w, c), n.dtype)
-                    nhwc_4d_nodes.add(n.output)
-                    if len(users.get(src_node.output, ())) <= 1:
-                        dead.add(src_node.output)
-                    fusions.append(f'elide_nhwc_to_nchw_bridge:{n.output}')
+            kind = 'groupnorm_nhwc' if n.op == 'groupnorm' else n.op
+            replaced[n.output] = replace(n, op=kind, shape=(height * width, channels))
+        elif len(n.shape) == 4 and layouts.get(n.output) in ('nchw', 'nhwc'):
+            # The source proof is authoritative even when a producer has
+            # become a flat row gather or a fused projection. Keep slice and
+            # concat ranks for their axis checks in the lowering pass.
+            packed = layouts[n.output] == 'nchw'
+            flat = _normalize_2d_shape(n.shape, nchw_4d=packed)
+            if n.op == 'transpose':
+                replaced[n.output] = FrontendNode('view', n.inputs, n.output, flat, n.dtype)
+                fusions.append(f'elide_{layouts[n.output]}_transpose:{n.output}')
+            elif n.op in _NCT_VIEWS:
+                replaced[n.output] = replace(n, op='view', shape=flat)
+            elif n.op in _NCT_UNARY | _NCT_BINARY | {'linear', 'layernorm'}:
+                attrs = dict(n.attrs, nchw=n.shape) if packed else n.attrs
+                replaced[n.output] = replace(n, shape=flat, attrs=attrs)
     nodes = _dce_reachable([replaced.get(n.output, n) for n in nodes])
 
     # Fold a static, per-feature scale into a private projection weight
@@ -2058,14 +2208,15 @@ def _fuse_frontend_patterns(
         if w_arr is None or w_arr.ndim != 3:
             continue
         k_len = int(w_arr.shape[2])
+        pad_end = int(cv.attrs.get('padding_end', p))
         t_cv = int(cv.shape[2])
         if sl_node is not None:
             t_trim = t_cv - t_out
             pad_top = p
-            pad_bot = max(0, p - t_trim * s)
+            pad_bot = max(0, pad_end - t_trim * s)
         else:
             pad_top = p
-            pad_bot = p
+            pad_bot = pad_end
         if conv_geometry((t_in, 1), (k_len, 1), (s, 1), (d, 1), (pad_top, 0, pad_bot, 0)) != (t_out, 1):
             continue
         w4_name = _fresh_fuse(f'{cv.inputs[1]}__c1d4')
@@ -2094,13 +2245,14 @@ def _fuse_frontend_patterns(
             t_in = int(n.attrs['input_len'])
             s = int(n.attrs.get('stride', 1))
             p = int(n.attrs.get('padding', 0))
+            pad_end = int(n.attrs.get('padding_end', p))
             d = int(n.attrs.get('dilation', 1))
             g = int(n.attrs.get('groups', 1))
             w_arr = constants.get(n.inputs[1])
             if w_arr is None or w_arr.ndim != 3:
                 continue
             k_len = int(w_arr.shape[2])
-            if conv_geometry((t_in, 1), (k_len, 1), (s, 1), (d, 1), (p, 0, p, 0)) != (t_out, 1):
+            if conv_geometry((t_in, 1), (k_len, 1), (s, 1), (d, 1), (p, 0, pad_end, 0)) != (t_out, 1):
                 continue
             w4_name = _fresh_fuse(f'{n.inputs[1]}__c1d4')
             constants[w4_name] = np.ascontiguousarray(w_arr[:, :, :, None], dtype='<f4')
@@ -2110,7 +2262,7 @@ def _fuse_frontend_patterns(
                 attrs={
                     'input_hw': (t_in, 1), 'out_hw': (t_out, 1),
                     'stride': (s, 1), 'dilation': (d, 1),
-                    'padding': (p, 0, p, 0), 'groups': g,
+                    'padding': (p, 0, pad_end, 0), 'groups': g,
                     'from_nct_conv1d': True,
                 },
             )
@@ -2741,6 +2893,28 @@ def _fuse_frontend_patterns(
         new_nodes_e5.append(n)
     nodes = _dce_reachable(new_nodes_e5)
 
+    # A coordinate inside a reshaped feature axis is a contiguous
+    # column interval per original row. Keep the rank restoration visible
+    # to layout fusion, including the transpose into attention heads.
+    by_out, _ = build_maps(nodes)
+    folded = []
+    for n in nodes:
+        parent = by_out.get(n.inputs[0]) if n.inputs else None
+        if n.op == 'select' and parent and parent.op in ('reshape', 'view'):
+            base = parent.inputs[0]
+            before = by_out[base].shape if base in by_out else source_shapes.get(base, ())
+            dim = n.attrs['dim']
+            width = math.prod(parent.shape[dim+1:])
+            if (before == (*parent.shape[:dim], width * parent.shape[dim])
+                    and width % 8 == 0 and len(before) in (2, 3)):
+                start = n.attrs['index'] * width
+                part = _fresh_fuse(n.output + '_interval')
+                folded.append(FrontendNode('slice', (base,), part, (*before[:-1], width), n.dtype,
+                                           dict(dim=dim, start=start, end=start + width, step=1)))
+                n = FrontendNode('view', (part,), n.output, n.shape, n.dtype)
+        folded.append(n)
+    nodes = _dce_reachable(folded)
+
     # Pass F: Fuse Scaled Dot-Product / Multi-Head / GQA / MQA / Cross-Attention:
     #   q_4d = transpose(view(q_flat, [1, M, Hq, D]), 1, 2)
     #   k_4d = [expand] transpose(view(k_flat, [1, N, Hkv, D]), 1, 2)
@@ -2963,6 +3137,13 @@ def _fuse_frontend_patterns(
             if additive_const is not None:
                 arr = np.broadcast_to(additive_const.astype('<f4'), (1, h_q, seq_q, seq_kv))[0]
                 mask_bytes, score_biases = _classify_attn_additive(arr, h_q)
+            # A single unmasked key has probability one for any finite
+            # score. Equal head counts preserve the original value order.
+            if (seq_q == seq_kv == 1 and h_q == k_h
+                    and (additive_const is None or np.all(additive_const == 0))
+                    and v_src in producers and producers[v_src].shape == n.shape):
+                replaced[n.output] = FrontendNode('view', (v_src,), n.output, n.shape, n.dtype)
+                continue
             replaced[n.output] = FrontendNode(
                 'attention',
                 (q_src, k_src, v_src),
@@ -3330,6 +3511,34 @@ def _fuse_frontend_patterns(
                 fusions.append(f'fuse_sparse_moe_indirect_w:{n.output}(E={e_cnt},K={k_cnt})')
         nodes = _dce_reachable([replaced.get(n.output, n) for n in nodes])
 
+    # Rotate aligned feature blocks with two strided DMA reads. Avoid
+    # a diagonal projection, which shares exponents across channels.
+    rotations = []
+    for n in nodes:
+        if (n.op != 'roll' or len(n.shape) not in (2, 3)
+                or layouts.get(n.inputs[0]) in ('nchw', 'nct')):
+            rotations.append(n)
+            continue
+        dims = tuple(d % len(n.shape) for d in n.attrs['dims'])
+        shifts = n.attrs['shifts']
+        width = n.shape[-1]
+        if dims != (len(n.shape) - 1,) or len(shifts) != 1 or width % 8 or shifts[0] % 8:
+            rotations.append(n)
+            continue
+        offset = -shifts[0] % width
+        if not offset:
+            rotations.append(replace(n, op='view', attrs={}))
+            continue
+        parts = []
+        for start, end in ((offset, width), (0, offset)):
+            part = _fresh_fuse(f'{n.output}_block')
+            parts.append(part)
+            rotations.append(FrontendNode(
+                'slice', n.inputs, part, (*n.shape[:-1], end - start), n.dtype,
+                attrs=dict(dim=-1, start=start, end=end, step=1)))
+        rotations.append(replace(n, op='cat', inputs=tuple(parts), attrs=dict(dim=-1)))
+    nodes = rotations
+
     # Pass F4: Fuse general leading-dimension row permutations (roll + permute/window_partition/window_reverse)
     # Any chain of {roll (excluding last dim), permute/transpose (fixing last dim), view/reshape/contiguous}
     # that preserves the trailing channel axis C collapses into a single `row_permute` (or identity `view`).
@@ -3351,7 +3560,7 @@ def _fuse_frontend_patterns(
         in_sh = _shape_of(nd.inputs[0])
         if in_sh is None or len(in_sh) < 2 or in_sh[-1] != nd.shape[-1]:
             return False
-        if nd.op == 'roll':
+        if nd.op in ('roll', 'flip'):
             dims = tuple(int(d) % len(in_sh) for d in nd.attrs.get('dims', ()))
             return bool(dims) and (len(in_sh) - 1) not in dims
         if nd.op == 'transpose':
@@ -3369,6 +3578,8 @@ def _fuse_frontend_patterns(
 
     def _apply_row_perm(idx_arr: np.ndarray, nd: FrontendNode) -> np.ndarray:
         out_lead = nd.shape[:-1]
+        if nd.op == 'flip':
+            return np.flip(idx_arr, tuple(d % len(nd.shape) for d in nd.attrs['dims']))
         if nd.op == 'roll':
             shifts = tuple(int(s) for s in nd.attrs['shifts'])
             dims = tuple(int(d) % len(nd.shape) for d in nd.attrs['dims'])
@@ -3530,20 +3741,13 @@ def _fuse_frontend_patterns(
     if hw_profile in ('rev7', 'rev8', 'matrix', 'stream', 'opennpu_v1'):
         by_out, users = build_maps(nodes)
         replaced, dead = {}, set()
-        has_nchw_f5 = any(
-            (nd.op == 'conv2d_nhwc_flat' and not (nd.attrs.get('from_nct_conv1d') or nd.attrs.get('from_conv1d')))
-            or nd.op in ('maxpool2d_nhwc_flat', 'groupnorm_nhwc', 'nearest_nchw')
-            or (nd.op == 'linear' and nd.attrs.get('from_conv2d'))
-            for nd in nodes
-        )
-
         def _norm2d_f5(nm: str) -> tuple[int, int] | None:
             sh = _shape_of(nm)
             if sh is None or not sh or math.prod(sh) <= 1:
                 return None
             if len(sh) == 1:
                 return (1, int(sh[0]))
-            return _normalize_2d_shape(sh, nchw_4d=has_nchw_f5)
+            return _normalize_2d_shape(sh, nchw_4d=layouts.get(nm) == 'nchw')
 
         for n in nodes:
             if n.op != 'add' or len(n.inputs) != 2 or 'scalar' in n.attrs:
@@ -3631,12 +3835,33 @@ def _fuse_frontend_patterns(
                 arithmetic.append(FrontendNode('matmul', (src, weight), wide, n.shape, n.dtype))
                 n = replace(n, inputs=tuple(wide if x == src else x for x in n.inputs))
         if n.op == 'pow':
-            mode = {2: 'square', 0.5: 'sqrt', -0.5: 'rsqrt', -1: 'reciprocal'}.get(n.attrs['exponent'])
-            if mode is None:
-                raise UnsupportedGraph('pow requires exponent 2, 0.5, -0.5 or -1')
-            n = replace(n, op=mode)
+            exponent = n.attrs['exponent']
+            mode = {1: 'view', 2: 'square', 0.5: 'sqrt', -0.5: 'rsqrt', -1: 'reciprocal'}.get(exponent)
+            if mode:
+                n = replace(n, op=mode, attrs={})
+            elif 3 <= exponent <= 16 and int(exponent) == exponent:
+                # Expand the leading one bit by squaring, then multiply by
+                # the base for each set bit. Avoid BF16 stores between steps.
+                base = power = n.inputs[0]
+                for bit in bin(int(exponent))[3:]:
+                    squared = _fresh_fuse(f'{n.output}_square')
+                    arithmetic.append(FrontendNode('square', (power,), squared, n.shape, n.dtype,
+                                                   attrs={'keep_fp32': True}))
+                    power = squared
+                    if bit == '1':
+                        power = _fresh_fuse(f'{n.output}_product')
+                        arithmetic.append(FrontendNode('mul', (squared, base), power, n.shape, n.dtype,
+                                                       attrs={'keep_fp32': True}))
+                n = replace(arithmetic.pop(), output=n.output)
+            else:
+                raise UnsupportedGraph('pow requires a static integer from 1 to 16, 0.5, -0.5 or -1')
         elif n.op == 'div' and len(n.inputs) == 2 and _is_scalar_const(constants, n.inputs[1]) is None:
             x, y = n.inputs
+            # The row-scalar multiplier can broadcast a norm directly.
+            parent = by_out.get(y)
+            if (parent and parent.op == 'expand' and parent.shape == n.shape
+                    and _shape_of(parent.inputs[0]) == (*n.shape[:-1], 1)):
+                y = parent.inputs[0]
             inv = _fresh_fuse(f'{n.output}_inverse')
             if y in constants:
                 if np.any(constants[y] == 0):
@@ -3717,9 +3942,10 @@ def canonicalize_to_graph_ir(
     """
     if fgraph.extra_outputs:
         raise UnsupportedGraph('Multi-output graphs require stage partitioning')
+    layouts = image_layouts(fgraph, fgraph.nodes)
     nct = nct_layouts(fgraph, fgraph.nodes)
     nodes, fusions, constants = _fuse_frontend_patterns(
-        fgraph, nct=nct, sparse_moe_mode=sparse_moe_mode, hw_profile=hw_profile,
+        fgraph, nct=nct, layouts=layouts, sparse_moe_mode=sparse_moe_mode, hw_profile=hw_profile,
     )
     gaps: list[GapDiagnostic] = []
     paddings: list[PaddingRecord] = []
@@ -3805,14 +4031,6 @@ def canonicalize_to_graph_ir(
     weight_bytes = 0
     activation_io_bytes = 0
 
-    has_nchw_spatial = 'nchw' in fgraph.input_layouts.values() or any(
-        (n.op == 'conv2d_nhwc_flat' and not (n.attrs.get('from_nct_conv1d') or n.attrs.get('from_conv1d')))
-        or (n.op == 'maxpool2d_nhwc_flat' and not n.attrs.get('from_nct_conv1d'))
-        or n.op in ('spatial_view', 'depthwise_conv2d', 'groupnorm_nhwc', 'nearest_nchw')
-        or (n.op == 'linear' and n.attrs.get('from_conv2d'))
-        for n in nodes
-    )
-
     # Bind runtime inputs
     for name, (raw_shape, dtype) in fgraph.inputs.items():
         if name not in runtime_inputs:
@@ -3821,7 +4039,7 @@ def canonicalize_to_graph_ir(
         if tuple(arr.shape) != tuple(raw_shape):
             raise UnsupportedGraph(f'Input {name!r} shape mismatch: expected {raw_shape}, got {arr.shape}')
         is_nchw_image_input = len(raw_shape) == 4 and raw_shape[0] == 1 and (
-            fgraph.input_layouts.get(name) == 'nchw' if name in fgraph.input_layouts else has_nchw_spatial)
+            layouts.get(name) == 'nchw')
         if is_nchw_image_input:
             # Image input [1, C, H, W] for Conv2D: convert to NHWC flat [H*W, C_pad].
             # Use align(ci, 16) if a same-channel Conv2D output exists (e.g., residual image refiner
@@ -3832,7 +4050,7 @@ def canonicalize_to_graph_ir(
                 n.op == 'conv2d_nhwc_flat' and len(n.shape) >= 2 and int(n.shape[-1]) == ci
                 for n in nodes
             )
-            ci_pad = align(ci, 16 if has_same_ch_conv_out or any(n.op in ('mean', 'sum') for n in nodes) else 8)
+            ci_pad = align(ci, 16 if (ci != 8 and has_same_ch_conv_out) or any(n.op in ('mean', 'sum') for n in nodes) else 8)
             if ci_pad != ci:
                 col_padded[name] = (name, ci, ci_pad)
                 nhwc = _pad_last_axis(nhwc, ci_pad)
@@ -4039,14 +4257,14 @@ def canonicalize_to_graph_ir(
                     continue
                 if nd.op in ('add', 'mul') and len(nd.inputs) == 2 and ('scalar' not in nd.attrs):
                     other_in = nd.inputs[1] if nd.inputs[0] in names_equiv else nd.inputs[0]
-                    nd_2d = _normalize_2d_shape(nd.shape, nchw_4d=has_nchw_spatial)
+                    nd_2d = _normalize_2d_shape(nd.shape, nchw_4d=layouts.get(nd.output) == 'nchw')
                     other_ok = False
                     if other_in in constants:
                         other_ok = True
                     elif other_in in types:
                         other_ok = types[other_in].shape in (t.shape, (1, t.shape[1]))
                     elif other_in in node_by_out:
-                        other_2d = _normalize_2d_shape(node_by_out[other_in].shape, nchw_4d=has_nchw_spatial)
+                        other_2d = _normalize_2d_shape(node_by_out[other_in].shape, nchw_4d=layouts.get(other_in) == 'nchw')
                         other_ok = other_2d in (t.shape, (1, t.shape[1]))
                     if nd_2d == t.shape and other_ok:
                         needs_add_mul_redirect = True
@@ -4129,8 +4347,11 @@ def canonicalize_to_graph_ir(
         if n.op in ('linear', 'matmul', 'expand') and n.inputs:
             matmul_lhs_names.add(n.inputs[0])
         elif n.op == 'conv2d_nhwc_flat' and n.inputs:
-            k_hw = n.attrs.get('kernel_size', (1, 1))
-            if tuple(k_hw) == (1, 1) and int(n.attrs.get('groups', 1)) == 1:
+            # A private spatial filter input is repacked by im2col. Keep
+            # shared K pitches stable across residual branches and cuts.
+            kernel = constants.get(n.inputs[1])
+            shared = len(node_slot_users[n.inputs[0]]) > 1
+            if int(n.attrs.get('groups', 1)) == 1 and (shared or kernel is None or kernel.shape[-2:] == (1, 1)):
                 matmul_lhs_names.add(n.inputs[0])
     prop = list(matmul_lhs_names)
     while prop:
@@ -4218,7 +4439,7 @@ def canonicalize_to_graph_ir(
         ref_trace.append(dict(op='slice_cols', src=src, out=cropped.name, start=0, stop=width))
         return cropped.name
 
-    def reduce_columns(src, dst, start, stop, average=False):
+    def reduce_columns(src, dst, start, stop, average=False, maximum=False):
         """Sum a logical interval, explicitly masking physical padding and unrelated lanes."""
         st = types[src]
         rows, width = st.shape
@@ -4234,10 +4455,20 @@ def canonicalize_to_graph_ir(
             ref_trace.append(dict(op='mul', a=src, b=mt.name, out=selected.name))
             src = selected.name
             types[src] = st = selected
+            if maximum:
+                fill = fresh(f'{dst}_fill')
+                constants[fill] = (1. - constants[mask]) * np.finfo(np.float32).min
+                bias = ensure_fp32_const(fill)
+                padded = Tensor(fresh(f'{dst}_padded'), st.shape, 'fp32')
+                ops.append(Op('add', (src, bias.name), padded, ADD_PROFILE))
+                ref_trace.append(dict(op='add', a=src, b=bias.name, out=padded.name))
+                src = padded.name
+                types[src] = padded
+        mode = 'row_max' if maximum else 'row_sum'
         result = Tensor(fresh(f'{dst}_sum') if average else dst, (rows, width), 'fp32')
-        ops.append(VpuUnaryOp((src,), result, mode='row_sum', bf16_in=st.dtype == 'bf16'))
+        ops.append(VpuUnaryOp((src,), result, mode=mode, bf16_in=st.dtype == 'bf16'))
         types[result.name] = result
-        ref_trace.append(dict(op='device_vpu_unary', src=src, out=result.name, mode='row_sum',
+        ref_trace.append(dict(op='device_vpu_unary', src=src, out=result.name, mode=mode,
                               alpha=0., beta=0., lo=None, hi=None, bf16_in=st.dtype == 'bf16', bf16_out=False))
         col_padded[result.name] = (result.name, 1, width)
         if average:
@@ -4247,6 +4478,8 @@ def canonicalize_to_graph_ir(
         out_name = n.output
         logical_shapes[out_name] = n.shape
         kind = n.op
+        packed_output = layouts.get(out_name) == 'nchw'
+        packed_input = bool(n.inputs) and layouts.get(n.inputs[0]) == 'nchw'
         n_inputs = tuple(resolve(i) for i in n.inputs)
         if any(i not in types and i not in constants for i in n_inputs):
             continue
@@ -4255,6 +4488,7 @@ def canonicalize_to_graph_ir(
         if kind == 'spatial_view' or pending:
             layout = n.attrs['nchw'] if kind == 'spatial_view' else spatial_views[pending[0]]
             _, c, h, w = layout
+
             is_projection = (kind in ('linear', 'matmul') and pending == [n.inputs[0]]
                              and n.inputs[1] in constants and not n.attrs.get('transA')
                              and logical_shapes[n.inputs[0]][-1] == c * h * w)
@@ -4264,7 +4498,11 @@ def canonicalize_to_graph_ir(
                                   'gelu_tanh', 'gelu_erf', 'mish', 'exp', 'add', 'mul', 'rsub')
                          and all(spatial_views.get(i) == layout or i in constants
                                  for i in n.inputs))
-            if not is_projection:
+            if (_nct_exit(n) and n.shape == (1, h * w, c)
+                    and logical_shapes[n.inputs[0]] == (1, c, h * w)):
+                # Flattened spatial tokens already have physical [H*W, C] order.
+                kind = 'contiguous'
+            elif not is_projection:
                 if not ((is_view or pointwise) and math.prod(n.shape) == c * h * w and
                         (len(n.shape) == 2 or (len(n.shape) == 3 and n.shape[0] == 1))):
                     raise Diagnostic(frontend=fgraph.source_frontend, op=kind, node=out_name,
@@ -4366,15 +4604,15 @@ def canonicalize_to_graph_ir(
                     ref_trace.append(dict(op='contiguous_reshape', src=a_name, out=flat, shape=flat_t.shape))
                     a_name = flat
                 fusions.append(f'spatial_projection:{out_name}')
-            rows, _ = _normalize_2d_shape(n.shape, nchw_4d=has_nchw_spatial)
+            rows, _ = _normalize_2d_shape(n.shape, nchw_4d=packed_output)
 
             # Determine physical K (must be %32) and physical N (must be %16, or %32 if feeds matmul LHS or w4_g32!)
             a_bf16, k_phys = ensure_padded_k_bf16(a_name, k_log)
-            use_w4 = (
-                weight_quant == 'w4_g32'
-                and k_phys >= 32 and k_phys % 32 == 0
-                and n_log >= 32
-            )
+            # The PE constrains physical widths. Pad short outputs with
+            # zero weight rows and crop them like any other partial panel.
+            # A scalar projection would leave 31 lanes idle and can amplify
+            # quantization error when broadcast as a gate.
+            use_w4 = weight_quant == 'w4_g32' and k_phys >= 32 and n_log > 1
             n_align = 32 if (use_w4 or out_name in matmul_lhs_names) else 16
             n_phys = align(n_log, n_align)
             if n_phys != n_log or k_phys != k_log:
@@ -4498,7 +4736,7 @@ def canonicalize_to_graph_ir(
                 ops.append(Op(kind, (src,), out_t, ACTIVATION_PROFILE))
                 types[out_name] = out_t
                 ref_trace.append(dict(op=kind, src=src, out=out_name))
-            comp_elements += rows * _normalize_2d_shape(n.shape, nchw_4d=has_nchw_spatial)[1]
+            comp_elements += rows * _normalize_2d_shape(n.shape, nchw_4d=packed_output)[1]
 
         elif kind == 'tanh' and hw_profile not in ('matrix', 'stream', 'opennpu_v1'):
             src = n_inputs[0]
@@ -4562,7 +4800,7 @@ def canonicalize_to_graph_ir(
             # Padded lanes are live to the SFU fault checker. Give them a
             # domain-safe value without changing any logical input element.
             if kind in ('log', 'rsqrt', 'reciprocal'):
-                cols = _normalize_2d_shape(n.shape, nchw_4d=has_nchw_spatial)[1]
+                cols = _normalize_2d_shape(n.shape, nchw_4d=packed_output)[1]
                 if cols < src_t.shape[1]:
                     for op_kind, fill in (('mul', 0.), ('add', 1.)):
                         key = fresh(f'{out_name}_padding')
@@ -4586,7 +4824,7 @@ def canonicalize_to_graph_ir(
             }
             bf16_out = bf16_consumers(n, c_nodes, _bf16_ok_ops)
             if kind == 'log_softmax' and (n.attrs['dim'] not in (-1, len(n.shape) - 1)
-                    or src_t.shape[1] != n.shape[-1] or src_t.shape[1] > 4096 or has_nchw_spatial):
+                    or src_t.shape[1] != n.shape[-1] or src_t.shape[1] > 4096 or packed_input):
                 raise UnsupportedGraph('log_softmax requires an unpadded last axis of at most 4096 columns')
             alpha_v = float(n.attrs.get('alpha', 1 / 6) if kind == 'hardsigmoid'
                             else n.attrs.get('negative_slope', 0.01))
@@ -4619,7 +4857,7 @@ def canonicalize_to_graph_ir(
             in_nd = len(n.shape) + (0 if n.attrs.get('keepdim', False) else 1)
             if dim_v < 0:
                 dim_v += in_nd
-            if (not n.shape or dim_v != in_nd - 1 or has_nchw_spatial or out_name != fgraph.output or
+            if (not n.shape or dim_v != in_nd - 1 or packed_input or out_name != fgraph.output or
                     logical_shapes[n.inputs[0]][-1] != src_t.shape[1] or math.prod(n.shape) != src_t.shape[0]):
                 raise UnsupportedGraph('Index reductions require a terminal unpadded last axis')
             rows_a = int(src_t.shape[0])
@@ -4888,7 +5126,7 @@ def canonicalize_to_graph_ir(
             at = types[a_name]
             b_is_weight = b_name in constants
             spatial = n.attrs.get('nchw') or spatial_views.get(out_name)
-            rows, cols = _normalize_2d_shape(n.shape, nchw_4d=has_nchw_spatial)
+            rows, cols = _normalize_2d_shape(n.shape, nchw_4d=packed_output)
             if not spatial and a_log and a_log[-1] == 1 and cols > 1:
                 if b_is_weight:
                     wide = fresh(f'{b_name}_wide')
@@ -4981,7 +5219,7 @@ def canonicalize_to_graph_ir(
                 col_padded[out_name] = (out_name, col_padded[a_name][1], at.shape[1])
             elif b_name in col_padded and col_padded[b_name][2] == at.shape[1]:
                 col_padded[out_name] = (out_name, col_padded[b_name][1], at.shape[1])
-            comp_elements += at.shape[0] * _normalize_2d_shape(n.shape, nchw_4d=has_nchw_spatial)[1]
+            comp_elements += at.shape[0] * _normalize_2d_shape(n.shape, nchw_4d=packed_output)[1]
             ref_trace.append(dict(op=kind, a=a_name, b=b_name, out=out_name))
 
         elif kind == 'layernorm':
@@ -4989,7 +5227,7 @@ def canonicalize_to_graph_ir(
             gamma_name = n_inputs[1] if len(n_inputs) >= 2 and n_inputs[1] else None
             beta_name = n_inputs[2] if len(n_inputs) >= 3 and n_inputs[2] else None
             st = types[src_name]
-            width = _normalize_2d_shape(n.shape, nchw_4d=has_nchw_spatial)[1]
+            width = _normalize_2d_shape(n.shape, nchw_4d=packed_output)[1]
             epsilon = n.attrs.get('epsilon', 1e-5)
             if st.shape[1] != width:
                 if (width > st.shape[1] or st.dtype != 'fp32'
@@ -5123,7 +5361,9 @@ def canonicalize_to_graph_ir(
         elif kind in ('view', 'reshape', 'flatten'):
             src = n_inputs[0]
             st = types[src]
-            if has_nchw_spatial and len(n.shape) == 4 and n.shape[0] == 1:
+            if n.attrs.get('contiguous_rows'):
+                target_shape = _normalize_2d_shape(n.shape, nchw_4d=False)
+            elif packed_output and len(n.shape) == 4 and n.shape[0] == 1:
                 target_shape = (n.shape[2] * n.shape[3], n.shape[1])
             elif len(n.shape) == 4 and n.shape[0] == 1:
                 # Keep 2D `(T, H*D)` alias when input is already `(T, H*D)` and output isn't final graph output
@@ -5171,7 +5411,7 @@ def canonicalize_to_graph_ir(
                 ref_trace.append(dict(op='view', src=src, out=out_name, shape=target_shape))
             else:
                 # Preserve exact NHWC `[H*W, C]` physical layout across `[1, H*W, C] -> [1, H, W, C]` view!
-                if (has_nchw_spatial and len(n.shape) == 4 and n.shape[0] == 1
+                if (packed_output and len(n.shape) == 4 and n.shape[0] == 1
                         and st.shape == (n.shape[1] * n.shape[2], n.shape[3]) and out_name != fgraph.output):
                     alias_map[out_name] = src
                     types[out_name] = st
@@ -5179,7 +5419,7 @@ def canonicalize_to_graph_ir(
                         bf16_cache[out_name] = bf16_cache[src]
                     continue
                 # Try 2D flattening of target_shape (e.g. [H, D, D] -> [H*D, D], or [1, H*D] <-> [H, D])
-                t2d = _normalize_2d_shape(n.shape, nchw_4d=has_nchw_spatial)
+                t2d = _normalize_2d_shape(n.shape, nchw_4d=packed_output)
                 if math.prod(st.shape) == math.prod(t2d) and (t2d[1] * ELEMENT_BYTES[st.dtype]) % 16 == 0:
                     if st.shape == t2d and out_name != fgraph.output:
                         alias_map[out_name] = src
@@ -5214,17 +5454,20 @@ def canonicalize_to_graph_ir(
                 d_rep = int(n.shape[-1])
                 h_log = int(n.shape[-2])
                 rows_r = math.prod(n.shape[:-2]) if len(n.shape) > 2 else 1
+                if st.shape[0] == rows_r * h_log:
+                    # One logical scalar per physical row, including at a stage cut.
+                    rows_r, h_log = st.shape[0], 1
                 if st.shape[0] != rows_r:
                     gaps.append(GapDiagnostic(out_name, kind, f'Expand row mismatch {st.shape} vs {n.shape}'))
                     continue
                 src_b, k_phys = ensure_padded_k_bf16(src, h_log)
-                e_mat = np.zeros((h_log * d_rep, k_phys), dtype='<f4')
+                logical_n = h_log * d_rep
+                n_out = align(logical_n, 16)
+                e_mat = np.zeros((n_out, k_phys), dtype='<f4')
                 for h_i in range(h_log):
                     e_mat[h_i * d_rep:(h_i + 1) * d_rep, h_i] = 1.0
-                n_out = h_log * d_rep
-                if n_out % 16 != 0:
-                    gaps.append(GapDiagnostic(out_name, kind, f'Expand replicated width {n_out} not multiple of 16'))
-                    continue
+                if n_out != logical_n:
+                    col_padded[out_name] = (out_name, logical_n, n_out)
                 ew_name = fresh(f'{out_name}_repw')
                 ew_t = Tensor(ew_name, (n_out, k_phys), 'bf16')
                 graph_weights[ew_name] = ew_t
@@ -5234,7 +5477,7 @@ def canonicalize_to_graph_ir(
                 ops.append(Op('matmul', (src_b, ew_name), out_t, MATMUL_PROFILE))
                 types[out_name] = out_t
                 ref_trace.append(dict(op='matmul', a=src_b, w=ew_name, out=out_name,
-                                      logical_nk=(n_out, h_log), physical_nk=(n_out, k_phys)))
+                                      logical_nk=(logical_n, h_log), physical_nk=(n_out, k_phys)))
                 fusions.append(f'expand_via_pe_replicate:{out_name}({h_log}->{n_out})')
             elif (len(in_log) >= 2 and len(n.shape) >= len(in_log)
                     and in_log[-1] == n.shape[-1] and st.shape[1] >= in_log[-1]
@@ -5261,17 +5504,38 @@ def canonicalize_to_graph_ir(
             else:
                 gaps.append(GapDiagnostic(out_name, kind, f'Unsupported expand {in_log} -> {n.shape}'))
 
-        elif kind in ('nct_to_rows', 'rows_to_nct'):
+        elif kind in ('nct_to_rows', 'rows_to_nct', 'image_to_rows') or _matrix_transpose(n):
             height, width = n.shape[-2:]
-            src = logical_columns(n_inputs[0], height)
-            if types[src].shape != (width, height) or height % 8 or width % 4:
-                raise UnsupportedGraph('Audio transpose requires aligned time and channel dimensions')
+            src = n_inputs[0]
             if types[src].dtype == 'bf16':
                 src = emit_scalar_binop('mul', src, 1., fresh(src + '_wide')).name
-            rows = Tensor(out_name, (height, width), 'fp32')
+            # Singletons still occupy padded rows. Replicate the physical
+            # row or columns to satisfy the packer's 128-bit transfers.
+            if width == 1 and kind == 'transpose':
+                padded = Tensor(fresh(src + '_pad'), (4, types[src].shape[1]), 'fp32')
+                ops.append(RowPermuteOp((src,), padded, perm=(0,) * 4))
+                types[padded.name] = padded
+                ref_trace.append(dict(op='row_permute', src=src, out=padded.name, perm=(0,) * 4))
+                src, width = padded.name, 4
+            if height == 1 and types[src].shape[1] == 4:
+                padded = Tensor(fresh(src + '_pad'), (width, 8), 'fp32')
+                ops.append(ConcatColsOp((src, src), padded))
+                types[padded.name] = padded
+                ref_trace.append(dict(op='concat_cols', inputs=[src, src], out=padded.name))
+                src = padded.name
+            physical = 8 if height == 1 else height
+            src = logical_columns(src, physical)
+            if types[src].shape != (width, physical) or physical % 8 or width % 4:
+                raise UnsupportedGraph(f'{kind} requires aligned spatial and channel dimensions')
+            rows = Tensor(out_name if height == physical else fresh(src + '_rows'), (physical, width), 'fp32')
             ops.append(ImageTransposeOp((src,), rows))
-            types[out_name] = rows
-            ref_trace.append(dict(op='image_transpose', src=src, out=out_name))
+            types[rows.name] = rows
+            ref_trace.append(dict(op='image_transpose', src=src, out=rows.name))
+            if height != physical:
+                result = Tensor(out_name, (height, width), 'fp32')
+                ops.append(SliceRowsOp((rows.name,), result, start=0, stop=height))
+                types[out_name] = result
+                ref_trace.append(dict(op='slice_rows', src=rows.name, out=out_name, start=0, stop=height))
 
         elif kind == 'transpose':
             src = n_inputs[0]
@@ -5331,21 +5595,6 @@ def canonicalize_to_graph_ir(
                                           direction='head_to_token', tokens=a1, heads=a0, head_dim=hd))
                 else:
                     gaps.append(GapDiagnostic(out_name, kind, f'Unsupported 3D transpose {st.shape} ({in_log}->{n.shape})'))
-            elif (has_nchw_spatial and len(in_log) == 4 and in_log[0] == 1 and (
-                    (perm == (0, 2, 3, 1) and st.shape == (in_log[2] * in_log[3], in_log[1]))
-                    or (perm == (0, 3, 1, 2) and st.shape == (in_log[1] * in_log[2], in_log[3]))
-            )):
-                # Physical layout is ALREADY NHWC `[H*W, C]`; NCHW<->NHWC permutes are zero-cost aliases!
-                if out_name != fgraph.output:
-                    alias_map[out_name] = src
-                    types[out_name] = st
-                    if src in bf16_cache:
-                        bf16_cache[out_name] = bf16_cache[src]
-                else:
-                    out_t = Tensor(out_name, st.shape, st.dtype)
-                    ops.append(Op('view', (src,), out_t, VIEW_PROFILE))
-                    types[out_name] = out_t
-                    ref_trace.append(dict(op='view', src=src, out=out_name, shape=st.shape))
             else:
                 gaps.append(GapDiagnostic(out_name, kind, f'Unsupported transpose {in_log}->{n.shape} attrs={n.attrs}'))
 
@@ -5354,13 +5603,13 @@ def canonicalize_to_graph_ir(
             dim_raw = int(n.attrs.get('dim', 0))
             dim = dim_raw + rank if dim_raw < 0 else dim_raw
             is_channel_cat = (
-                (has_nchw_spatial and rank == 4 and dim == 1)
-                or (rank >= 2 and dim == rank - 1 and not (has_nchw_spatial and rank == 4))
+                (packed_output and rank == 4 and dim == 1)
+                or (rank >= 2 and dim == rank - 1 and not (packed_output and rank == 4))
             )
             is_row_cat = (
                 dim == 0
                 or (rank == 3 and n.shape[0] == 1 and dim == 1)
-                or (has_nchw_spatial and rank == 4 and n.shape[0] == 1
+                or (packed_output and rank == 4 and n.shape[0] == 1
                     and (dim == 2 or (dim == 3 and n.shape[2] == 1)))
             ) and not is_channel_cat
             if not is_row_cat and not is_channel_cat:
@@ -5467,20 +5716,20 @@ def canonicalize_to_graph_ir(
                     col_padded[out_name] = (out_name, total_logical_c, total_c)
                 ref_trace.append(dict(op='concat_cols', inputs=list(unpacked_inps), out=out_name))
 
-        elif kind in ('mean', 'sum'):
+        elif kind in ('mean', 'sum', 'amax'):
             # Reduce the last axis in the VPU and spatial or row axes with a constant PE projection.
             src = n_inputs[0]
             src_log = logical_shapes.get(n.inputs[0], n.shape)
             rank = len(src_log)
             raw_dims = tuple(int(d) for d in n.attrs.get('dims', ()))
             dims = tuple(d % rank for d in raw_dims)
-            is_spatial_gap = has_nchw_spatial and (
+            is_spatial_gap = packed_input and (
                 (rank == 4 and set(dims) == {2, 3})
                 or (rank == 2 and (set(raw_dims) == {2, 3} or set(raw_dims) == {-2, -1}))
             )
             is_row_mean = (rank == 2 and raw_dims in ((0,), (-2,))) or (rank == 3 and src_log[0] == 1 and dims == (1,))
-            if dims == (rank - 1,) and not (has_nchw_spatial and rank == 4):
-                reduce_columns(src, out_name, 0, src_log[-1], average=kind == 'mean')
+            if dims == (rank - 1,) and not (packed_input and rank == 4):
+                reduce_columns(src, out_name, 0, src_log[-1], average=kind == 'mean', maximum=kind == 'amax')
                 continue
             if not (is_spatial_gap or is_row_mean):
                 gaps.append(GapDiagnostic(out_name, kind, f'Unsupported standalone {kind} dims={dims} on {src_log}'))
@@ -5526,6 +5775,57 @@ def canonicalize_to_graph_ir(
             ))
             fusions.append(f'lower_global_mean_via_pe_matmul:{out_name}(M={m_rows},Kpad={k_pad},C={cols})')
 
+        elif kind == 'select':
+            # Packed spatial operands have already been restored to logical rows.
+            src = n_inputs[0]
+            st = types[src]
+            shape = logical_shapes[n.inputs[0]]
+            dim, index = n.attrs['dim'], n.attrs['index']
+            if st.shape[0] != math.prod(shape[:-1]) or st.shape[1] < shape[-1]:
+                raise UnsupportedGraph(f'Select requires logical rows for {shape}, got {st.shape}')
+            if len(shape) == 2 and dim == 0 and out_name == fgraph.output:
+                # The vector ABI consumes one lane per physical row.
+                # Repeat the source row to fill an FP32 transpose beat.
+                if st.dtype == 'bf16':
+                    src = emit_scalar_binop('mul', src, 1., fresh(src + '_wide')).name
+                width = types[src].shape[1]
+                block = Tensor(fresh(src + '_block'), (4, width), 'fp32')
+                perm = (index,) * 4
+                ops.append(RowPermuteOp((src,), block, perm=perm))
+                types[block.name] = block
+                ref_trace.append(dict(op='row_permute', src=src, out=block.name, perm=perm))
+                if width % 8:
+                    wide = Tensor(fresh(src + '_wide'), (4, 2 * width), 'fp32')
+                    ops.append(ConcatColsOp((block.name, block.name), wide))
+                    types[wide.name] = wide
+                    ref_trace.append(dict(op='concat_cols', inputs=[block.name] * 2, out=wide.name))
+                    block = wide
+                rows = block.shape[1]
+                name = out_name if rows == shape[-1] else fresh(src + '_columns')
+                columns = Tensor(name, (rows, 4), 'fp32')
+                ops.append(ImageTransposeOp((block.name,), columns))
+                types[name] = columns
+                ref_trace.append(dict(op='image_transpose', src=block.name, out=name))
+                if name != out_name:
+                    result = Tensor(out_name, (shape[-1], 4), 'fp32')
+                    ops.append(SliceRowsOp((name,), result, start=0, stop=shape[-1]))
+                    types[out_name] = result
+                    ref_trace.append(dict(op='slice_rows', src=name, out=out_name, start=0, stop=shape[-1]))
+                col_padded[out_name] = (out_name, 1, 4)
+            elif dim == len(shape) - 1:
+                reduce_columns(src, out_name, index, index + 1)
+            else:
+                inner = math.prod(shape[dim+1:-1])
+                outer = math.prod(shape[:dim])
+                perm = tuple((i * shape[dim] + index) * inner + j
+                             for i in range(outer) for j in range(inner))
+                result = Tensor(out_name, (len(perm), st.shape[1]), st.dtype)
+                ops.append(RowPermuteOp((src,), result, perm=perm))
+                types[out_name] = result
+                ref_trace.append(dict(op='row_permute', src=src, out=out_name, perm=perm))
+                if st.shape[1] != shape[-1]:
+                    col_padded[out_name] = (out_name, shape[-1], st.shape[1])
+
         elif kind == 'slice':
             src = n_inputs[0]
             st = types[src]
@@ -5546,14 +5846,13 @@ def canonicalize_to_graph_ir(
                     isinstance(pad_log_c, int) and isinstance(pad_phys_c, int)
                     and 0 < pad_log_c <= pad_phys_c == st.shape[1]
                 )
-                if pad_valid and has_nchw_spatial and rank == 4 and src_log[0] == 1:
+                if pad_valid and packed_input and rank == 4 and src_log[0] == 1:
                     pad_valid = (
                         pad_log_c == int(src_log[1])
                         and st.shape[0] == int(src_log[2]) * int(src_log[3])
                     )
                 elif pad_valid and rank >= 2:
-                    # Validate trailing logical channel width independently of graph-wide `has_nchw_spatial`
-                    # (covers rank 2, 3, and non-spatial rank >= 4 tensors inside mixed spatial graphs!).
+                    # Contiguous rows always use the trailing logical width.
                     pad_valid = (pad_log_c == int(src_log[-1]))
                 elif pad_valid:
                     pad_valid = False
@@ -5565,19 +5864,19 @@ def canonicalize_to_graph_ir(
                     continue
 
             is_nchw_4d_unpadded = (
-                has_nchw_spatial and rank == 4 and src_log[0] == 1
+                packed_input and rank == 4 and src_log[0] == 1
                 and src_pad_info is None
                 and st.shape == (int(src_log[2]) * int(src_log[3]), int(src_log[1]))
             )
             is_nchw_4d_padded = (
-                has_nchw_spatial and rank == 4 and src_log[0] == 1
+                packed_input and rank == 4 and src_log[0] == 1
                 and src_pad_info is not None
                 and 0 < int(src_pad_info[1]) <= int(src_pad_info[2]) == st.shape[1]
                 and int(src_pad_info[1]) == int(src_log[1])
                 and st.shape[0] == int(src_log[2]) * int(src_log[3])
             )
             is_nchw_4d = is_nchw_4d_unpadded or is_nchw_4d_padded
-            if has_nchw_spatial and rank == 4 and src_log[0] == 1 and not is_nchw_4d:
+            if packed_input and rank == 4 and src_log[0] == 1 and not is_nchw_4d:
                 gaps.append(GapDiagnostic(
                     out_name, kind,
                     f'4D NCHW slice physical shape {st.shape} does not match logical {src_log} (pad={src_pad_info})',
@@ -5615,8 +5914,12 @@ def canonicalize_to_graph_ir(
             #   - dim == 1 (channel axis) -> physical column slice (`SliceColsOp`) validated against logical `C`
             #   - dim == 2 (height axis)  -> physical row-range slice `[start*W : stop*W]` (`SliceRowsOp`)
             #   - dim == 3 (width axis)   -> NEVER treat as physical column (channel) axis!
-            if is_nchw_4d and dim == 3 and step == 1:
-                height, width = src_log[2:]
+            # Both layouts store two spatial axes as rows. A width
+            # range needs a separate run for each scanline.
+            if rank == 4 and src_log[0] == 1 and dim == (3 if packed_input else 2) and step == 1:
+                height, width = src_log[2:] if packed_input else src_log[1:3]
+                if st.shape[0] != height * width:
+                    raise UnsupportedGraph('Spatial slice requires one row per pixel')
                 columns = range(width)[start:end]
                 perm = tuple(y * width + x for y in range(height) for x in columns)
                 out_t = Tensor(out_name, (len(perm), st.shape[1]), st.dtype)
@@ -5627,12 +5930,14 @@ def canonicalize_to_graph_ir(
                 ref_trace.append(dict(op='row_permute', src=src, out=out_name, perm=perm))
                 continue
             is_nchw_ch_slice = is_nchw_4d and (dim == 1)
-            is_nchw_h_slice = is_nchw_4d and (dim == 2)
-            is_row_axis = is_nchw_h_slice or ((not is_nchw_4d) and ((dim == 0) or (rank >= 3 and dim == 1 and src_log[0] == 1)))
+            height_slice = rank == 4 and src_log[0] == 1 and dim == (2 if packed_input else 1)
+            is_row_axis = height_slice or ((not is_nchw_4d) and ((dim == 0) or (rank >= 3 and dim == 1 and src_log[0] == 1)))
             is_col_axis = is_nchw_ch_slice or ((not is_nchw_4d) and (dim == rank - 1) and not is_row_axis)
             if is_row_axis and step == 1:
-                if is_nchw_h_slice:
-                    h_dim, w_dim = int(src_log[2]), int(src_log[3])
+                if height_slice:
+                    h_dim, w_dim = src_log[2:] if packed_input else src_log[1:3]
+                    if st.shape[0] != h_dim * w_dim:
+                        raise UnsupportedGraph('Spatial slice requires one row per pixel')
                     h_st = start + h_dim if start < 0 else start
                     h_en = h_dim if (end is None or int(end) > h_dim) else (int(end) + h_dim if int(end) < 0 else int(end))
                     start, stop = h_st * w_dim, h_en * w_dim
@@ -5706,24 +6011,6 @@ def canonicalize_to_graph_ir(
                 ref_trace.append(dict(op='slice_cols', src=src, out=out_name, start=start, stop=phys_stop))
             else:
                 gaps.append(GapDiagnostic(out_name, kind, f'Unsupported slice dim={dim_raw} rank={rank} step={step}'))
-
-        elif kind == 'flip':
-            src = n_inputs[0]
-            st = types[src]
-            src_log = logical_shapes.get(n.inputs[0], n.shape)
-            rank = len(src_log)
-            dims = tuple((d + rank if d < 0 else d) for d in n.attrs.get('dims', ()))
-            # General sequence-axis reversal (dim=0 on 2D [T,C] or dim=1 on 3D [1,T,C]) -> RowPermuteOp!
-            if len(dims) == 1 and ((dims[0] == 0 and rank == 2) or (dims[0] == 1 and rank == 3 and src_log[0] == 1)):
-                perm = tuple(range(st.shape[0] - 1, -1, -1))
-                out_t = Tensor(out_name, st.shape, st.dtype)
-                ops.append(RowPermuteOp((src,), out_t, perm=perm))
-                types[out_name] = out_t
-                if st.dtype == 'bf16':
-                    bf16_cache[out_name] = out_name
-                ref_trace.append(dict(op='row_permute', src=src, out=out_name, perm=perm))
-            else:
-                gaps.append(GapDiagnostic(out_name, kind, f'Unsupported flip dims={dims} for shape={src_log}'))
 
         elif kind == 'attention':
             q_name, k_name, v_name = n_inputs[0], n_inputs[1], n_inputs[2]
@@ -6087,6 +6374,13 @@ def canonicalize_to_graph_ir(
             co, ci_per_group, kh, kw = w_raw.shape
             groups = int(n.attrs.get('groups', 1))
             ci = ci_per_group * groups
+            # Drop whole beats of unused channels before replicating each
+            # pixel into multiple windows. Preserve the logical K order.
+            if (hw_profile == 'opennpu_v1' and groups == 1 and kh * kw > 1
+                    and ci % 8 == 0 and xt.shape[1] >= 2 * ci and weight_quant == 'bf16'
+                    and not device_keep_matmul_fp32_out):
+                x_bf16 = logical_columns(x_bf16, ci)
+                xt = types[x_bf16]
             ih, iw = n.attrs['input_hw']
             stride = tuple(n.attrs.get('stride', (1, 1)))
             dilation = tuple(n.attrs.get('dilation', (1, 1)))
@@ -6142,6 +6436,28 @@ def canonicalize_to_graph_ir(
                         :, :,
                     ] = w_raw[grp * co_per_group:(grp + 1) * co_per_group]
                 w_raw = w_dense
+            useful_macs += oh * ow * co * ci_per_group * kh * kw
+            # Combine adjacent spatial windows when two output pixels
+            # fit one PE vector. The second filter is shifted by one stride.
+            pair_pixels = (hw_profile == 'opennpu_v1' and groups == 1 and co == 8
+                           and ow % 2 == 0 and stride[1] < kw and dilation == (1, 1)
+                           and b_name_in is None and weight_quant == 'bf16'
+                           and not device_keep_matmul_fp32_out and out_name not in matmul_lhs_names
+                           and can_use_v8_window_conv2d(
+                               input_hw=(ih, iw), kernel=(kh, kw + stride[1]),
+                               stride=(stride[0], 2 * stride[1]), dilation=dilation,
+                               padding=padding, ci_phys=ci_phys, co_phys=2 * co))
+            if pair_pixels:
+                pixels = oh * ow
+                target = out_name
+                out_name = fresh(target + '_paired')
+                shift = stride[1]
+                both = np.zeros((2 * co, ci, kh, kw + shift), dtype=w_raw.dtype)
+                both[:co, :, :, :kw] = w_raw
+                both[co:, :, :, shift:] = w_raw
+                w_raw = both
+                stride = (stride[0], 2 * shift)
+                co, ow, kw = 2 * co, ow // 2, kw + shift
             co_align = 32 if out_name in matmul_lhs_names else 16
             co_phys = align(co, co_align)
             w_nhwc = np.transpose(w_raw, (0, 2, 3, 1))
@@ -6178,15 +6494,21 @@ def canonicalize_to_graph_ir(
                     stride=stride, dilation=dilation, padding=padding, profile=CONV_PROFILE,
                 ))
             types[out_name] = out_t
-            useful_macs += oh * ow * co * ci_per_group * kh * kw
             ref_trace.append(dict(
                 op='conv2d', x=x_bf16, w=fw_name, bias=bias_ref_name, out=out_name,
                 input_hw=(ih, iw), kernel=(kh, kw), stride=stride, dilation=dilation, padding=padding,
             ))
+            if pair_pixels:
+                restored = Tensor(target, (pixels, co // 2), 'fp32')
+                ops.append(ContiguousReshapeOp((out_name,), restored))
+                types[target] = restored
+                ref_trace.append(dict(op='contiguous_reshape', src=out_name, out=target, shape=restored.shape))
             if co_phys != co:
                 col_padded[out_name] = (out_name, co, co_phys)
 
         elif kind == 'softmax':
+            if n.attrs.get('dim', -1) not in (-1, len(n.shape) - 1) or packed_input:
+                raise UnsupportedGraph('Softmax requires a contiguous last axis')
             src = n_inputs[0]
             st = types[src]
             if src in col_padded:
@@ -6407,7 +6729,7 @@ def canonicalize_to_graph_ir(
     final_name = fgraph.output
     final_t = types[final_name]
     logical_out_shape = ((final_t.shape[0], 1) if final_t.dtype == 'u32' else
-                         _normalize_2d_shape(logical_shapes[final_name], nchw_4d=has_nchw_spatial))
+                         _normalize_2d_shape(logical_shapes[final_name], nchw_4d=layouts.get(final_name) == 'nchw'))
     if (final_name in col_padded and col_padded[final_name][1] == 1
             and math.prod(logical_out_shape) == final_t.shape[0]):
         logical_out_shape = (final_t.shape[0], 1)
@@ -6459,6 +6781,49 @@ def canonicalize_to_graph_ir(
         activation_io_bytes=activation_io_bytes,
         ref_trace=ref_trace,
     )
+
+
+def _conv_operands(step, env):
+    """Form dense NHWC windows in tap order, with the PE's zero-filled K tail."""
+    ih, iw = step['input_hw']
+    kh, kw = step['kernel']
+    sh, sw = step['stride']
+    dh, dw = step['dilation']
+    pt, pl, _, _ = step['padding']
+    oh, ow = conv_geometry((ih, iw), (kh, kw), (sh, sw), (dh, dw), step['padding'])
+    x = env[step['x']].reshape(ih, iw, -1)
+    channels = x.shape[2]
+    width = align(kh * kw * channels, 32)
+    windows = np.zeros((oh, ow, width), dtype=x.dtype)
+    for ky in range(kh):
+        iy = np.arange(oh) * sh + ky * dh - pt
+        rows = np.flatnonzero((iy >= 0) & (iy < ih))
+        for kx in range(kw):
+            ix = np.arange(ow) * sw + kx * dw - pl
+            cols = np.flatnonzero((ix >= 0) & (ix < iw))
+            start = (ky * kw + kx) * channels
+            windows[rows[:, None], cols, start:start + channels] = x[iy[rows, None], ix[cols]]
+    return windows.reshape(-1, width), _pad_last_axis(env[step['w']], width)
+
+
+def _projection_reference(a, w, scales):
+    """Symmetric W8A8 for calibrated groups, striped BF16 for a 16-column tail."""
+    import hashlib
+
+    n = len(w) // 32 * 32
+    scale = scales.get(hashlib.sha256(w[:16].tobytes()).digest()) if scales and n else None
+    if scale is None:
+        return striped_matmul(a, w)
+    sa = np.float32(scale)
+    x = bf16_u16_to_fp32_array(a)
+    weights = bf16_u16_to_fp32_array(w[:n])
+    sw = np.maximum(np.abs(weights).max(axis=1), np.float32(1e-6)) / np.float32(127)
+    qa = np.clip(np.rint(x * np.float32(1 / sa)), -128, 127).astype(np.int32)
+    qw = np.clip(np.rint(weights / sw[:, None]), -128, 127).astype(np.int32)
+    result = ((qa @ qw.T).astype(np.float32) * (sa * sw)).view('<u4')
+    if n < len(w):
+        result = np.concatenate((result, striped_matmul(a, w[n:])), axis=1)
+    return result
 
 
 def evaluate_exact_reference(canonical: CanonicalResult, *, int8=False) -> np.ndarray:
@@ -6526,29 +6891,8 @@ def evaluate_exact_reference(canonical: CanonicalResult, *, int8=False) -> np.nd
         elif op == 'view':
             env[out] = env[step['src']].reshape(step['shape'])
         elif op == 'matmul':
-            a = env[step['a']]  # [M, K] uint16
-            w = env[step['w']]  # [N, K] uint16
-            # Symmetric W8A8 on full 32-column groups. The last 16
-            # columns of a split projection retain the BF16 contract.
-            n = w.shape[0] // 32 * 32
-            if scales and n and out not in narrowed and tensor_map[out].dtype == 'fp32':
-                import hashlib
-                sa = scales.get(hashlib.sha256(w[:16].tobytes()).digest())
-            else:
-                sa = None
-            if sa is None:
-                env[out] = striped_matmul(a, w)
-            else:
-                sa = np.float32(sa)
-                x = as_fp32_u32(step['a']).view('<f4')
-                weights = as_fp32_u32(step['w'])[:n].view('<f4')
-                sw = np.maximum(np.abs(weights).max(axis=1), np.float32(1e-6)) / np.float32(127)
-                qa = np.clip(np.rint(x * np.float32(1 / sa)), -128, 127).astype(np.int32)
-                qw = np.clip(np.rint(weights / sw[:, None]), -128, 127).astype(np.int32)
-                result = ((qa @ qw.T).astype(np.float32) * (sa * sw)).view('<u4')
-                if n < len(w):
-                    result = np.concatenate((result, striped_matmul(a, w[n:])), axis=1)
-                env[out] = result
+            quantized = out not in narrowed and tensor_map[out].dtype == 'fp32'
+            env[out] = _projection_reference(env[step['a']], env[step['w']], scales if quantized else {})
         elif op in ('add', 'mul'):
             a = as_fp32_u32(step['a'])
             b = as_fp32_u32(step['b'])
@@ -6755,33 +7099,8 @@ def evaluate_exact_reference(canonical: CanonicalResult, *, int8=False) -> np.nd
                 ctx_heads.append(fp32_array_to_bf16_u16(ctx_f32.view('<f4')))
             env[out] = np.concatenate(ctx_heads, axis=1)
         elif op == 'conv2d':
-            x = env[step['x']]  # [ih*iw, ci_phys] uint16
-            w = env[step['w']]  # [co_phys, kh*kw*ci_phys] uint16
-            ih, iw = step['input_hw']
-            kh, kw = step['kernel']
-            sh, sw = step['stride']
-            dh, dw = step['dilation']
-            pt, pl, pb, pr = step['padding']
-            oh, ow = conv_geometry((ih, iw), (kh, kw), (sh, sw), (dh, dw), (pt, pl, pb, pr))
-            ci_phys = x.shape[1]
-            k_phys = align(kh * kw * ci_phys, 32)
-            im2col = np.zeros((oh * ow, k_phys), dtype='<u2')
-            x_hwc = x.reshape(ih, iw, ci_phys)
-            for oy in range(oh):
-                for ox in range(ow):
-                    row = oy * ow + ox
-                    for ky in range(kh):
-                        iy = oy * sh + ky * dh - pt
-                        if not 0 <= iy < ih:
-                            continue
-                        for kx in range(kw):
-                            ix = ox * sw + kx * dw - pl
-                            if not 0 <= ix < iw:
-                                continue
-                            col0 = (ky * kw + kx) * ci_phys
-                            im2col[row, col0:col0 + ci_phys] = x_hwc[iy, ix]
-            w_pad = _pad_last_axis(w, k_phys)
-            res = striped_matmul(im2col, w_pad)
+            a, w = _conv_operands(step, env)
+            res = _projection_reference(a, w, scales)
             if step['bias'] is not None:
                 b = np.broadcast_to(env[step['bias']], res.shape)
                 res = fp32_binary_bits(res, b, operation='add')
@@ -6968,6 +7287,8 @@ def calibrate_canonical_w8a8_scales(canonical: CanonicalResult) -> dict[bytes, f
         w_u16 = w_u16_map.get(w_name)
         if w_u16 is None or w_u16.ndim != 2:
             return
+        # Match the zero-filled K tail of the physical PE panel.
+        w_u16 = _pad_last_axis(w_u16, a_f32.shape[-1])
         max_a = float(np.max(np.abs(a_f32))) if a_f32.size else 1.0
         if not math.isfinite(max_a) or max_a < 1e-6:
             max_a = 1e-6
@@ -7191,32 +7512,9 @@ def calibrate_canonical_w8a8_scales(canonical: CanonicalResult) -> dict[bytes, f
                 win_outs.append(np.concatenate(ctx_h, axis=1))
             env[out] = np.ascontiguousarray(np.concatenate(win_outs, axis=0))
         elif op == 'conv2d':
-            x = env[step['x']]
-            w = env[step['w']]
-            ih, iw = step['input_hw']
-            kh, kw = step['kernel']
-            sh, sw = step['stride']
-            dh, dw = step['dilation']
-            pt, pl, pb, pr = step['padding']
-            oh, ow = conv_geometry((ih, iw), (kh, kw), (sh, sw), (dh, dw), (pt, pl, pb, pr))
-            ci_phys = x.shape[1]
-            k_phys = align(kh * kw * ci_phys, 32)
-            im2col = np.zeros((oh * ow, k_phys), dtype=np.float32)
-            x_hwc = x.reshape(ih, iw, ci_phys)
-            for ky in range(kh):
-                for kx in range(kw):
-                    iy = np.arange(oh) * sh + ky * dh - pt
-                    ix = np.arange(ow) * sw + kx * dw - pl
-                    vy = (iy >= 0) & (iy < ih)
-                    vx = (ix >= 0) & (ix < iw)
-                    oy_i, ox_i = np.meshgrid(np.where(vy)[0], np.where(vx)[0], indexing='ij')
-                    if oy_i.size:
-                        col0 = (ky * kw + kx) * ci_phys
-                        im2col[(oy_i * ow + ox_i).ravel(), col0:col0 + ci_phys] = x_hwc[iy[oy_i], ix[ox_i]].reshape(-1, ci_phys)
-            _record_w(step['w'], im2col)
-            w_pad = np.zeros((w.shape[0], k_phys), dtype=np.float32)
-            w_pad[:, :w.shape[1]] = w
-            res = (im2col @ w_pad.T).astype(np.float32)
+            a, w = _conv_operands(step, env)
+            _record_w(step['w'], a)
+            res = (a @ w.T).astype(np.float32)
             if step['bias'] is not None:
                 res = res + env[step['bias']].reshape(1, -1)
             env[out] = res
@@ -7707,31 +8005,8 @@ def evaluate_wire_quantized_fp32_golden(canonical: CanonicalResult) -> tuple[np.
                 win_outs.append(np.concatenate(ctx_h, axis=1))
             env[out] = _maybe_cast_out(out, np.ascontiguousarray(np.concatenate(win_outs, axis=0)), force_bf16=True)
         elif op == 'conv2d':
-            x = env[step['x']].astype(np.float32)
-            w = env[step['w']].astype(np.float32)
-            ih, iw = step['input_hw']
-            kh, kw = step['kernel']
-            sh, sw = step['stride']
-            dh, dw = step['dilation']
-            pt, pl, pb, pr = step['padding']
-            oh, ow = conv_geometry((ih, iw), (kh, kw), (sh, sw), (dh, dw), (pt, pl, pb, pr))
-            ci_phys = x.shape[1]
-            k_phys = align(kh * kw * ci_phys, 32)
-            im2col = np.zeros((oh * ow, k_phys), dtype=np.float32)
-            x_hwc = x.reshape(ih, iw, ci_phys)
-            for ky in range(kh):
-                for kx in range(kw):
-                    iy = np.arange(oh) * sh + ky * dh - pt
-                    ix = np.arange(ow) * sw + kx * dw - pl
-                    vy = (iy >= 0) & (iy < ih)
-                    vx = (ix >= 0) & (ix < iw)
-                    oy_i, ox_i = np.meshgrid(np.where(vy)[0], np.where(vx)[0], indexing='ij')
-                    if oy_i.size:
-                        col0 = (ky * kw + kx) * ci_phys
-                        im2col[(oy_i * ow + ox_i).ravel(), col0:col0 + ci_phys] = x_hwc[iy[oy_i], ix[ox_i]].reshape(-1, ci_phys)
-            w_pad = np.zeros((w.shape[0], k_phys), dtype=np.float32)
-            w_pad[:, :w.shape[1]] = w
-            res = (im2col @ w_pad.T).astype(np.float32)
+            a, w = _conv_operands(step, env)
+            res = (a @ w.T).astype(np.float32)
             if step['bias'] is not None:
                 res = res + env[step['bias']].reshape(1, -1)
             env[out] = _maybe_cast_out(out, res)

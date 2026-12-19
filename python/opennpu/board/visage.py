@@ -66,6 +66,8 @@ def resolve_visage_trajectory(
         raise FileNotFoundError(f'TRAJECTORY.npz not found under --ref-dir: {cand}')
     candidates = (
         visage_dir / 'TRAJECTORY.npz',
+        visage_dir.parent / 'external' / 'visage_TRAJECTORY.npz',
+        visage_dir / 'stages' / 'external' / 'visage_TRAJECTORY.npz',
         WHOLENET_ROOT / 'visage_image' / 'TRAJECTORY.npz',
         WHOLENET_ROOT / 'external' / 'visage_TRAJECTORY.npz',
         BUNDLE_ROOT / 'external' / 'visage_TRAJECTORY.npz',
@@ -277,6 +279,13 @@ def main() -> None:
     ap.add_argument('--mode', choices=('full', 'vae-only', 'dit-step0', 'text-only', 'all-77-chain'), default='all-77-chain')
     ap.add_argument('--steps', type=int, default=50, help='Denoising steps for --mode full (must be >= 1, default 50)')
     ap.add_argument('--cfg', type=float, default=3.0)
+    ap.add_argument('--seed', type=int, default=1, help='Deterministic NumPy SDE RNG seed for --mode full (default: 1)')
+    ap.add_argument('--prompt-npz', type=Path, default=None, help='Optional alternate prompt embeds NPZ (in-memory swap; skips default red-hair text cosine gate)')
+    ap.add_argument('--custom-prompt', action='store_true', help='Skip default red-hair trajectory text cosine gate when custom prompt embeds are supplied')
+    ap.add_argument('--allow-unverified-bundle-v1', action='store_true',
+                    help='Explicitly opt into self-attested bundle_manifest.json + SHA256SUMS when sealed BUNDLE_INTEGRITY_MANIFEST.json is absent')
+    ap.add_argument('--expected-bundle-sha256', default=None,
+                    help='Optional 64-hex SHA-256 pin for bundle_manifest.json when --allow-unverified-bundle-v1 is set')
     ap.add_argument('--verilator-bin', type=Path, default=DEFAULT_VERILATOR_BIN)
     ap.add_argument('--chain-bin', '--runner-bin', type=Path, default=DEFAULT_CHAIN_BIN)
     ap.add_argument('--expected-chain-sha256', default=None, help='Native ARM64 chain SHA-256 (required for live board runs)')
@@ -301,9 +310,13 @@ def main() -> None:
         ap.error('--cfg must be finite')
     clock_mhz = validate_clock_mhz(args.clock_mhz)
 
+    visage_dir = args.visage_dir
+    if (visage_dir / 'stages' / 'visage_image' / 'stages').is_dir():
+        visage_dir = visage_dir / 'stages' / 'visage_image'
+
     args.out_dir.mkdir(parents=True, exist_ok=True)
     with WholeNetExecutor(
-        args.visage_dir,
+        visage_dir,
         backend=args.backend,
         clock_mhz=clock_mhz,
         exec_mode=args.exec_mode,
@@ -319,10 +332,26 @@ def main() -> None:
         power=args.power,
         ina226_root=args.ina226_root,
         mock=args.mock,
+        allow_bundle_v1=args.allow_unverified_bundle_v1,
+        expected_bundle_sha256=args.expected_bundle_sha256,
     ) as ex:
         deployment = deployment_fields(ex, clock_mhz)
-        bridge = ex.load_verified_npz(args.visage_dir / 'bridge_constants.npz')
-        traj_path = resolve_visage_trajectory(args.visage_dir, args.ref_dir, args.trajectory_npz)
+        bridge = ex.load_verified_npz(visage_dir / 'bridge_constants.npz')
+        prompt_npz_sha256 = None
+        if args.prompt_npz is not None:
+            if not args.prompt_npz.is_file():
+                raise FileNotFoundError(f'--prompt-npz not found: {args.prompt_npz}')
+            prompt_npz_sha256 = sha256_file(args.prompt_npz)
+            with np.load(args.prompt_npz, allow_pickle=False) as prm:
+                for key in ('qwen_pinned_input_embeds', 'qwen_pinned_prefix_ids', 'qwen_pinned_prompt_ids'):
+                    if key not in prm.files:
+                        raise ValueError(f'--prompt-npz missing required key {key!r}')
+                    bridge[key] = prm[key].copy()
+            embeds = bridge['qwen_pinned_input_embeds']
+            if embeds.shape != (1, 24, 1024) or not np.isfinite(embeds).all():
+                raise ValueError(f'Invalid custom qwen_pinned_input_embeds shape/values: {embeds.shape}')
+        custom_prompt = bool(args.prompt_npz is not None or args.custom_prompt or bridge.get('qwen_prompt_custom', False))
+        traj_path = resolve_visage_trajectory(visage_dir, args.ref_dir, args.trajectory_npz)
         traj = ex.load_verified_npz(traj_path, manifest_key='external/visage_TRAJECTORY.npz')
 
         t_start = time.monotonic()
@@ -338,13 +367,17 @@ def main() -> None:
             backend=ex.effective_backend,
             mock=ex.mock,
             silicon_qualified=False,
+            proof_source=ex.proof_source,
             runner_bin_sha256=ex.runner_bin_sha256,
             bundle_manifest_sha256=ex.bundle_manifest_sha256,
             mode=args.mode,
             execution_scope=scope_map[args.mode],
             acceptance_kind=('smoke_generation_non_reference_rng' if args.mode == 'full' else 'reference_numerical_verification'),
-            visage_dir=str(args.visage_dir),
+            visage_dir=str(visage_dir),
             trajectory_npz=str(traj_path),
+            custom_prompt=custom_prompt,
+            prompt_npz=(str(args.prompt_npz) if args.prompt_npz is not None else None),
+            prompt_npz_sha256=prompt_npz_sha256,
             power_enabled=ex.enable_power,
         )
 
@@ -353,12 +386,23 @@ def main() -> None:
         if args.mode in ('text-only', 'all-77-chain', 'full'):
             print(f'[Visage-E2E] Running Qwen3-0.6B 8-layer Text Encoder on {ex.effective_backend}...', flush=True)
             cap_hw = run_text_encoder(ex, bridge)
-            cap_ref = traj['text'].astype(np.float32)
-            tm = tensor_metrics(cap_hw, cap_ref)
-            t_ok = (tm['cosine'] > 0.99 and tm['rel_l2'] < 0.10) if not args.mock else bool(np.isfinite(cap_hw).all())
-            checks_passed = checks_passed and t_ok
-            report['text_encoder'] = dict(layers=8, passed=t_ok, metrics_vs_pinned_ref=tm)
-            print('  text_encoder:', tm, f'passed={t_ok}', flush=True)
+            if custom_prompt:
+                t_ok = bool(np.isfinite(cap_hw).all() and (args.mock or float(np.std(cap_hw)) > 1e-4))
+                checks_passed = checks_passed and t_ok
+                report['text_encoder'] = dict(
+                    layers=8,
+                    passed=t_ok,
+                    custom_prompt=True,
+                    metrics_vs_pinned_ref=None,
+                )
+                print(f'  text_encoder (custom prompt): std={float(np.std(cap_hw)):.6f} passed={t_ok}', flush=True)
+            else:
+                cap_ref = traj['text'].astype(np.float32)
+                tm = tensor_metrics(cap_hw, cap_ref)
+                t_ok = (tm['cosine'] > 0.99 and tm['rel_l2'] < 0.10) if not args.mock else bool(np.isfinite(cap_hw).all())
+                checks_passed = checks_passed and t_ok
+                report['text_encoder'] = dict(layers=8, passed=t_ok, custom_prompt=False, metrics_vs_pinned_ref=tm)
+                print('  text_encoder:', tm, f'passed={t_ok}', flush=True)
         else:
             cap_hw = traj['text'].astype(np.float32)
 
@@ -384,7 +428,7 @@ def main() -> None:
             txt48_cond = prepare_dit_text_branch(ex, bridge, cap_hw, label_prefix='full_cond')
             txt48_uncond = prepare_dit_text_branch(ex, bridge, np.zeros_like(cap_hw), label_prefix='full_uncond')
             x = traj['denoiser_inputs'][0:1].astype(np.float32).copy()
-            rng = np.random.default_rng(1)
+            rng = np.random.default_rng(args.seed)
             t_lin = np.linspace(1.0, 0.0, args.steps + 1, dtype=np.float32)
             shift = 3.3
             ts = shift * t_lin / (1.0 + (shift - 1.0) * t_lin)
@@ -410,7 +454,7 @@ def main() -> None:
             f_ok = bool(np.isfinite(final_latent).all() and float(np.std(final_latent)) > 1e-4)
             checks_passed = checks_passed and f_ok
             report['full_denoise'] = dict(steps=args.steps, cfg=args.cfg, passed=f_ok, latent_metrics_vs_pinned_ref=lm)
-        else:
+        elif args.mode in ('vae-only', 'all-77-chain'):
             final_latent = traj['final_latent'].astype(np.float32)
 
         if args.mode in ('vae-only', 'all-77-chain', 'full'):
@@ -453,7 +497,10 @@ def main() -> None:
         report['estimated_ms_at_clock_mhz'] = round(total_cycles / (clock_mhz * 1e3), 3) if total_cycles else None
         report['elapsed_wall_s'] = round(time.monotonic() - t_start, 2)
         report['model'] = 'visage_image'
-        report['trajectory_sha256'] = ex._bundle_manifest['reference_files_sha256']['external/visage_TRAJECTORY.npz']
+        report['trajectory_sha256'] = (
+            ex._bundle_manifest.get('reference_files_sha256', {}).get('external/visage_TRAJECTORY.npz')
+            or sha256_file(traj_path)
+        )
         report.update(deployment)
         report.update(power_summary(ex.stage_stats, enabled=ex.enable_power, live=ex.effective_backend == "zcu102"))
         report['stage_stats'] = ex.stage_stats

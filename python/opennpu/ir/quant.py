@@ -208,6 +208,9 @@ def lower_w4_linear(
         m_tile = m_total
     else:
         max_rows = max(4, ((x_cap - bias_overhead - 256) // per_row_bytes) & ~3)
+        # Align a two-tile wave with the row-wise consumers on X0/X1.
+        if overlap and 16 < m_total <= 32:
+            max_rows = min(max_rows, 16)
         m_tile = min(m_total, max_rows)
 
     tag = op.output.name

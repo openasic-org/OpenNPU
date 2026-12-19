@@ -435,6 +435,16 @@ def _layout(inputs, ops, outputs, tile_rows, rows, panel_epilogues=None, scratch
         if op.kind in ('view', 'reshape'):
             source, = op.inputs
             roots[op.output.name] = roots.get(source, source)
+    # Keep the producer operands available to a fused bias/activation
+    # launch. Otherwise the narrower activation can partially overwrite
+    # the FP32 accumulator, forcing a separate read and store.
+    for i, (op, act) in enumerate(zip(ops, ops[1:])):
+        if (op.kind in ('add', 'mul') and act.kind in (*ACTIVATION_MODES, 'gelu_erf')
+                and act.inputs == (op.output.name,) and op.output.dtype == 'fp32'
+                and act.output.dtype == 'bf16'):
+            for name in op.inputs:
+                root = roots.get(name, name)
+                last[root] = max(last[root], i + 1)
     for output in outputs:
         last[roots.get(output, output)] = len(ops)
     births = [(-1, t) for t in inputs]
@@ -811,10 +821,10 @@ def compile_graph(graph, bindings, *, table=0x5fc0, payload_base=0x40000,
         step = n if resident else (capacity // (32*k)) * 16
         if not resident and n % 32 == 0 and step >= 32 and step % 32 == 16:
             step -= 16
-        # MODE1 consumes 64 columns per tile. Limit exposed weight
-        # transfers to four tiles and keep every panel on a tile boundary.
-        if overlap and not resident and rows <= 4 and n % 64 == 0 and step >= 64:
-            step = min(256, step // 64 * 64)
+        # Short projections alternate panels of up to eight 64-column
+        # tiles, amortizing DMA startup while leaving the opposite bank free.
+        if overlap and not resident and rows <= 16 and n % 64 == 0 and step >= 64:
+            step = min(512, step // 64 * 64)
         weights[weight.name] = []
         sizes = weight_panels.get(weight.name)
         width_plan = sizes or tuple(min(step, n-col) for col in range(0, n, step))

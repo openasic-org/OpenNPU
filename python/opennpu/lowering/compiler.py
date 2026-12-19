@@ -286,6 +286,8 @@ def build_v10_vstream_kernel_imem(
     max_imem_words: int = 256,
     r6_vpu: bool | None = None,
     ln_real_gb_range_proved: bool = False,
+    causal_mask: bool = False,
+    softmax_unit_scale: bool = False,
     quant_scale_bits: int | None = None,
 ) -> tuple[tuple[int, ...], dict[str, Any]] | None:
     """Wave 11A/11B (`hardware/v10`): Assemble a shape-independent `VSTREAM` `II=1` hardware
@@ -520,6 +522,22 @@ def build_v10_vstream_kernel_imem(
             and (rows is not None and rows >= 2)
             and (cols is not None and cols <= 256)
         )
+        # The last RSQRT interpolation bin can undershoot the normalized
+        # mantissa and double the result. A slightly smaller operand moves
+        # it off that endpoint. Keep the smaller of the two estimates.
+        a.smovi(10, 1. - 2. ** -18)
+        a.smul(12, 0, 10)
+        a.smul(10, 1, 10)
+
+        def inverse_std():
+            a.vred_get_sum(6)
+            a.smul(7, 6, 1)
+            a.smul(11, 6, 10)
+            a.sadd(7, 7, 0)
+            a.sadd(11, 11, 12)
+            a.ssfu(8, 7, VPU_HW_SFU_RSQRT)
+            a.ssfu(11, 11, VPU_HW_SFU_RSQRT)
+
         if ln_r6_real_2pass:
             # Wave 14 (`packed-r6` `#651` `LN-2Pass-RealGB`): TRUE 2-Pass II=1 LayerNorm for
             # arbitrary non-trivial `gamma/beta` (`rows >= 2, cols <= 2048`) via `imm[17] = tap_red_a_sq`:
@@ -550,10 +568,7 @@ def build_v10_vstream_kernel_imem(
                 tap_red_a_sq=True,
             )
             a.vchain_run(agu_dst=3, src0=0, src1=5, src2=1, rb_pingpong=True)
-            a.vred_get_sum(6)
-            a.smul(7, 6, 1)
-            a.sadd(7, 7, 0)
-            a.ssfu(8, 7, VPU_HW_SFU_RSQRT)  # S8 = inv_std
+            inverse_std()
             a.vred_clr(True, False)
             a.vchain_cfg(
                 stage_a=VCHAIN_A_MUL_SAUX,
@@ -563,6 +578,7 @@ def build_v10_vstream_kernel_imem(
                 sink_vst=_vst_sink(bf16_out),
                 bg_pf_mode=1, bg_pf_bf16=bf16_in,
             )
+            a.smax(8, 8, 11, is_min=True)
             a.vchain_run(
                 agu_dst=3, src0=0, src2=2, s_aux=8,
                 rb_pingpong=True, bg_pf_guard_last=True,
@@ -591,10 +607,7 @@ def build_v10_vstream_kernel_imem(
                 tap_red=VCHAIN_RED_SUM,
             )
             a.vchain_run(agu_dst=3, src0=0, src1=5, rb_pingpong=True)
-            a.vred_get_sum(6)
-            a.smul(7, 6, 1)
-            a.sadd(7, 7, 0)
-            a.ssfu(8, 7, VPU_HW_SFU_RSQRT)  # S8 = inv_std
+            inverse_std()
             a.vred_clr(True, False)
             if submode == 3 and quant_scale_bits is not None:
                 # Preserve both FP32 multiplies in order, then round/saturate
@@ -607,6 +620,7 @@ def build_v10_vstream_kernel_imem(
                     cvt_subop=VPU_HW_VF2I_I8_PACKED, use_cfg_out_dtype=True,
                     bg_pf_mode=1, bg_pf_bf16=bf16_in,
                 )
+                a.smax(8, 8, 11, is_min=True)
                 a.vchain_run(agu_dst=3, src0=0, src1=9, s_aux=8,
                              rb_pingpong=True, bg_pf_guard_last=True)
             elif submode == 3:
@@ -616,6 +630,7 @@ def build_v10_vstream_kernel_imem(
                     sink_vst=_vst_sink(bf16_out),
                     bg_pf_mode=1, bg_pf_bf16=bf16_in,
                 )
+                a.smax(8, 8, 11, is_min=True)
                 a.vchain_run(
                     agu_dst=3, src0=0, s_aux=8,
                     rb_pingpong=True, bg_pf_guard_last=True,
@@ -627,6 +642,7 @@ def build_v10_vstream_kernel_imem(
                     sink_vst=_vst_sink(bf16_out),
                     bg_pf_mode=1, bg_pf_bf16=bf16_in,
                 )
+                a.smax(8, 8, 11, is_min=True)
                 a.vchain_run(
                     agu_dst=3, src0=0, src1=1, s_aux=8,
                     rb_pingpong=True, bg_pf_guard_last=True,
@@ -638,6 +654,7 @@ def build_v10_vstream_kernel_imem(
                     sink_vst=_vst_sink(bf16_out),
                     bg_pf_mode=1, bg_pf_bf16=bf16_in,
                 )
+                a.smax(8, 8, 11, is_min=True)
                 a.vchain_run(
                     agu_dst=3, src0=0, src2=2, s_aux=8,
                     rb_pingpong=True, bg_pf_guard_last=True,
@@ -649,6 +666,7 @@ def build_v10_vstream_kernel_imem(
                     sink_vst=_vst_sink(bf16_out),
                     bg_pf_mode=1, bg_pf_bf16=bf16_in,
                 )
+                a.smax(8, 8, 11, is_min=True)
                 a.vchain_run(
                     agu_dst=3, src0=0, src1=1, src2=2, s_aux=8,
                     rb_pingpong=True, bg_pf_guard_last=True,
@@ -678,10 +696,8 @@ def build_v10_vstream_kernel_imem(
                 tap_red=VCHAIN_RED_SUM,
             )
             a.vchain_run(agu_dst=3, src0=0, src1=5)
-            a.vred_get_sum(6)
-            a.smul(7, 6, 1)
-            a.sadd(7, 7, 0)
-            a.ssfu(8, 7, VPU_HW_SFU_RSQRT)  # S8 = inv_std
+            inverse_std()
+            a.smax(8, 8, 11, is_min=True)
             _emit_final_pass(
                 stage_a=VCHAIN_A_MUL_SAUX, stage_b=VCHAIN_B_FMA_S1_S2,
                 s0_src=VCHAIN_S0_RB, s1_src=_s1_vld(in1_bf16), s2_src=_s2_vld(in2_bf16),
@@ -1082,21 +1098,29 @@ def build_v10_vstream_kernel_imem(
                         a.vmul(k, k, 8 + k)
                     else:
                         a.vadd(k, k, 8 + k)
-            if has_mask:
+            # For a proved triangular mask, LOOP0 supplies the query
+            # index. Each vector covers eight keys starting at 8*k.
+            if causal_mask:
+                for k in range(v_sm):
+                    a.vmask_causal(k, k, chunk_off=k)
+            elif has_mask:
                 m_regs = (6, 7, 14, 15) if b_bcast else tuple(8 + k for k in range(v_sm))
                 for k in range(v_sm):
                     mr = m_regs[k % len(m_regs)]
                     a.vld_u8mask(mr, 1, hi_half=(k & 1))
                     a.vadd(k, k, mr)
-            for k in range(v_sm):
-                a.vmul(k, k, 0, vb_s=True)
+            # The fused operand may already supply the entire scale.
+            if not softmax_unit_scale:
+                for k in range(v_sm):
+                    a.vmul(k, k, 0, vb_s=True)
             for k in range(v_sm):
                 a.vred_max(k)
             a.vred_get_max(4)
             if has_mask:
                 a.smovi(7, -1.0e30)
                 a.smax(4, 4, 7)
-            a.vred_clr(True, False)
+            # LOOP0 clears both accumulators. The MAX pass leaves
+            # the sum and its lane mask untouched.
             for k in range(v_sm):
                 a.vadd(k, k, 4, vb_s=True, neg_b=True)
             for k in range(v_sm):
@@ -1360,6 +1384,8 @@ def build_v9_vpu_kernel_imem(
     max_imem_words: int = 256,
     r6_vpu: bool | None = None,
     ln_real_gb_range_proved: bool = False,
+    causal_mask: bool = False,
+    softmax_unit_scale: bool = False,
 ) -> tuple[tuple[int, ...], dict[str, Any]]:
     """Assemble a reusable, shape- & address-independent 64-bit `v9/v9p4/v10` VPU microprogram.
 
@@ -1385,6 +1411,8 @@ def build_v9_vpu_kernel_imem(
             max_imem_words=max_imem_words,
             r6_vpu=r6_vpu,
             ln_real_gb_range_proved=ln_real_gb_range_proved,
+            causal_mask=causal_mask,
+            softmax_unit_scale=softmax_unit_scale,
         )
         if vs is not None:
             return vs
@@ -3302,6 +3330,72 @@ def _validate_final_vpu_launch_contract(
     return True, 'ok'
 
 
+def _paired_layernorm(bf16_in, bf16_out, vectors):
+    """Interleave two independent short rows in one register file.
+
+    V0..7 hold centered inputs, V8..15 their squares. Start the next
+    reduction while the previous scalar operation is in flight. Preserve
+    both estimates near the final reciprocal square root bin.
+    """
+    a = VPUHardwareAssembler()
+    a.smovi(10, 1. - 2. ** -18)
+    a.smul(12, 0, 10)
+    a.smul(10, 1, 10)
+    a.loop_begin(0, 1)
+    first, second = range(vectors), range(vectors, 2 * vectors)
+
+    def reduce_into(indices, offset, dest):
+        for i in indices:
+            a.vred_sum(i + offset)
+        a.vred_get_sum(dest)
+
+    for i in first:
+        a.vld(i, 0, bf16=bf16_in)
+    a.vred_clr(True, False)
+    reduce_into(first, 0, 4)
+    for i in second:
+        a.vld(i, 0, bf16=bf16_in)
+    a.vred_clr(True, False)
+    a.smul(6, 4, 1)
+    reduce_into(second, 0, 5)
+    a.vred_clr(True, False)
+    a.smul(7, 5, 1)
+    for i in first:
+        a.vadd(i, i, 6, vb_s=True, neg_b=True)
+    for i in first:
+        a.vmul(i + 8, i, i)
+    for i in second:
+        a.vadd(i, i, 7, vb_s=True, neg_b=True)
+    reduce_into(first, 8, 4)
+    a.vred_clr(True, False)
+    for i in second:
+        a.vmul(i + 8, i, i)
+    a.smul(6, 4, 1)
+    a.smul(8, 4, 10)
+    reduce_into(second, 8, 5)
+    a.sadd(6, 6, 0)
+    a.sadd(8, 8, 12)
+    a.smul(7, 5, 1)
+    a.smul(9, 5, 10)
+    a.ssfu(6, 6, VPU_HW_SFU_RSQRT)
+    a.ssfu(8, 8, VPU_HW_SFU_RSQRT)
+    a.sadd(7, 7, 0)
+    a.sadd(9, 9, 12)
+    a.ssfu(7, 7, VPU_HW_SFU_RSQRT)
+    a.ssfu(9, 9, VPU_HW_SFU_RSQRT)
+    for j, indices in enumerate((first, second)):
+        a.smax(6 + j, 6 + j, 8 + j, is_min=True)
+        for i in indices:
+            a.vmul(i, i, 6 + j, vb_s=True)
+    for i in range(2 * vectors):
+        a.vst(3, i, bf16=bf16_out)
+    a.loop_end(0)
+    a.halt()
+    code, validation = schedule_vpu_2wide_dual_issue(a.code, any2_pipes=False)
+    validation['vstream'] = True
+    return code, validation, 0
+
+
 def _emit_v9_op21_from_spec(
     spec: dict[str, Any],
     *,
@@ -3329,6 +3423,21 @@ def _emit_v9_op21_from_spec(
         and bf16_out
         and (not (bf16_in and bf16_in1 and bf16_in2))
     )
+
+    # Only the identity affine variant has no gamma/beta loads. A pair
+    # must fit both register halves and have no padding between rows.
+    paired = (kernel_kind == 'LAYERNORM' and submode == 3 and use_vstream
+              and not template and not do_sanitize and cache.depth >= 128
+              and rows >= 2 and rows % 2 == 0 and 0 < cols <= 32 and cols % 8 == 0
+              and spec['in_stride'] == cols * (2 if bf16_in else 4)
+              and spec['out_stride'] == cols * (2 if bf16_out else 4))
+    if paired:
+        rows //= 2
+        cols *= 2
+        # This program reads only the source. Advertising two affine
+        # operands would imply twice their actual SRAM row lengths.
+        spec = dict(spec, reads=spec['reads'][:1], in1_bcast=False, in2_bcast=False,
+                    in_stride=2 * spec['in_stride'], out_stride=2 * spec['out_stride'])
 
     if v9_opt_level >= 1 and kernel_kind != 'ARGMAX':
         vecs = (cols + 7) // 8
@@ -3401,6 +3510,8 @@ def _emit_v9_op21_from_spec(
                 'uses_rowbuf': template != 'rope12',
             }
             return uw, vi, 0
+        if paired:
+            return _paired_layernorm(bf16_in, bf16_out, cols // 16)
         sh = unroll_sh
         while True:
             uw, vi = build_v9_vpu_kernel_imem(
@@ -3424,6 +3535,8 @@ def _emit_v9_op21_from_spec(
                 max_imem_words=cache.depth,
                 r6_vpu=use_r6,
                 ln_real_gb_range_proved=bool(spec.get('ln_real_gb_range_proved', False)),
+                causal_mask=spec.get('causal_mask', False),
+                softmax_unit_scale=spec['scalar0'] == _f32_to_u32(1.),
             )
             if len(uw) <= cache.depth or sh == 0:
                 return uw, vi, sh
@@ -3561,6 +3674,13 @@ def _emit_v9_op21_from_spec(
     return emitted
 
 
+def _stream_softmax(spec):
+    # The frozen SM11 controller overlaps three rows, but only accepts
+    # unmasked FP32 scores with unit scale and disjoint input and output.
+    return (spec['kernel_kind'] == 'SOFTMAX' and spec['rows'] >= 8
+            and r4.assess(spec, hw_profile=r4.PROFILE) == 'sm11')
+
+
 def _try_lower_comp_to_op21(
     cmd: TileCommand,
     *,
@@ -3573,6 +3693,7 @@ def _try_lower_comp_to_op21(
     sanitize_int8_bf16: bool = False,
     use_vstream: bool = False,
     session: r4.Session | None = None,
+    stream_softmax: bool = False,
 ) -> tuple[list[TileCommand], bool]:
     """Lower EVERY math `Engine.COMP` command (`OP3/6/12/13/14/15/16/19`) to `[OP20?, OP21]`
     for `hardware/v9p1..v10` (`V9_STRIP_LEGACY=1`), leaving ONLY pure `X->W` layout `OP18 packer`."""
@@ -3585,6 +3706,9 @@ def _try_lower_comp_to_op21(
     if spec is None:
         return [cmd], False
     template = session.choose(cmd, spec) if session else None
+    if stream_softmax and _stream_softmax(spec):
+        spec.update(use_inst_dtype=True, bf16_in1=False, bf16_in2=False)
+        template = 'sm11'
     emitted = _emit_v9_op21_from_spec(
         spec,
         cache=cache,
@@ -3596,7 +3720,9 @@ def _try_lower_comp_to_op21(
         use_vstream=use_vstream,
         template=template,
     )
-    if template:
+    if stream_softmax and template:
+        r4.verify_wire(r4.SM11, emitted[-1].payload)
+    elif template:
         session.bind(cmd, template, spec, emitted[-1])
     return emitted, True
 
@@ -3654,6 +3780,7 @@ def _spec_exact_must_write_intervals(spec: dict[str, Any], w: Span) -> list[tupl
 def _plan_page_vpu_fusions(
     pages: Sequence[tuple[TileCommand, ...]],
     *,
+    stream_softmax: bool = False,
     keep_rms_chain: bool = False,
     use_vstream: bool = False,
 ) -> tuple[list[dict[int, dict[str, Any]]], list[set[int]], dict[str, int]]:
@@ -3750,7 +3877,7 @@ def _plan_page_vpu_fusions(
                 if conflict or j_found is None or j_found in used_j or j_found in removed_i[p_i]:
                     continue
                 s2 = specs[j_found]
-                if s2 is None:
+                if s2 is None or (stream_softmax and _stream_softmax(s2)):
                     continue
                 is_elt2 = (s1['kernel_kind'] == 'ELTWISE' and s2['kernel_kind'] == 'ELTWISE')
                 if is_elt2 != allow_eltwise2:
@@ -6807,10 +6934,12 @@ def lower_and_schedule(
             'int8_w_dma_orig_bytes': 0,
             'int8_w_dma_reduction_pct': 0.0,
         }
+    stream_softmax = (hw_profile == 'opennpu_v1' and use_vstream and not sanitize_int8_bf16
+                      and r4_empty_rows == 'zero' and 'sm11' in r4_features)
     if v9_opt_level >= 2:
         keep_rc = bool(session is not None and 'rms_chain' in session.features)
         fused_at_j, removed_i, vpu_fusion_counts = _plan_page_vpu_fusions(
-            pages_seq, keep_rms_chain=keep_rc, use_vstream=use_vstream,
+            pages_seq, keep_rms_chain=keep_rc, use_vstream=use_vstream, stream_softmax=stream_softmax,
         )
     else:
         fused_at_j = [{} for _ in pages_seq]
@@ -6833,6 +6962,15 @@ def lower_and_schedule(
                         _ddr_written.append((_w.start, _w.end))
         # Track active static flat OP4->X0/X1 definitions across the program
         _static_x_defs: dict[str, list[tuple[int, int, int]]] = {'X0': [], 'X1': []}
+
+        def static_operand(span, size, dtype):
+            for start, end, ddr in _static_x_defs.get(span.space, ()):
+                if start <= span.start and span.start + size <= min(end, span.end):
+                    offset = ddr + span.start - start
+                    if offset + size <= len(_img_bytes):
+                        return np.frombuffer(_img_bytes[offset:offset + size], dtype=dtype)
+            return None
+
         for _pi, _pg in enumerate(pages_seq):
             for _ci, _c in enumerate(_pg):
                 _op = _c.payload[0] if _c.payload else -1
@@ -6847,15 +6985,8 @@ def lower_and_schedule(
                     _need_b = 4 * _cols
                     _g_sp, _b_sp = _c.reads[1], _c.reads[2]
                     if _g_sp.space in ('X0', 'X1') and _b_sp.space in ('X0', 'X1') and _cols <= 2048:
-                        def _resolve_static_fp32(sp: Span) -> np.ndarray | None:
-                            for ds0, ds1, ddr0 in _static_x_defs[sp.space]:
-                                if ds0 <= sp.start and sp.start + _need_b <= ds1:
-                                    off = ddr0 + (sp.start - ds0)
-                                    if off + _need_b <= len(_img_bytes):
-                                        return np.frombuffer(bytes(_img_bytes[off: off + _need_b]), dtype='<u4')
-                            return None
-                        _g_u32 = _resolve_static_fp32(_g_sp)
-                        _b_u32 = _resolve_static_fp32(_b_sp)
+                        _g_u32 = static_operand(_g_sp, _need_b, '<u4')
+                        _b_u32 = static_operand(_b_sp, _need_b, '<u4')
                         _sm = 0
                         if _b_u32 is not None and bool(np.all((_b_u32 & np.uint32(0x7FFFFFFF)) == np.uint32(0))):
                             _sm |= 1
@@ -6876,6 +7007,17 @@ def lower_and_schedule(
                 # preceded by a dead-intermediate broadcast scalar `ELTWISE MUL(scores, factor_const)`!
                 if _ci in fused_at_j[_pi]:
                     _fsp = fused_at_j[_pi][_ci]
+                    # Only immutable, tightly packed visibility rows qualify.
+                    # Include the physical padding in the provenance check.
+                    if (_fsp['kernel_kind'] == 'FUSED_PRE_SOFTMAX' and _fsp['has_mask']
+                            and _fsp['submode'] == 1 and _fsp['rows'] == _fsp['cols'] <= 48):
+                        length = _fsp['cols']
+                        pitch = align(length, 16)
+                        if _fsp['in1_stride'] == pitch:
+                            mask = static_operand(_fsp['reads'][1], length * pitch, 'u1')
+                            if mask is not None:
+                                flags = mask.reshape(length, pitch)[:, :length]
+                                _fsp['causal_mask'] = np.array_equal(flags, np.tri(length))
                     if (
                         _fsp['kernel_kind'] == 'FUSED_PRE_SOFTMAX'
                         and _fsp['submode'] == 0
@@ -8771,7 +8913,7 @@ def lower_and_schedule(
                     else:
                         new_cmds, did_lower = _try_lower_comp_to_op21(
                             cmd,
-                            session=session,
+                            session=session, stream_softmax=stream_softmax,
                             cache=cache,
                             alloc_ddr_fn=_alloc_imem_blob,
                             page_loaded_cmds=page_loaded_cmds,
@@ -8784,7 +8926,7 @@ def lower_and_schedule(
                 else:
                     new_cmds, did_lower = _try_lower_comp_to_op21(
                         cmd,
-                        session=session,
+                        session=session, stream_softmax=stream_softmax,
                         cache=cache,
                         alloc_ddr_fn=_alloc_imem_blob,
                         page_loaded_cmds=page_loaded_cmds,

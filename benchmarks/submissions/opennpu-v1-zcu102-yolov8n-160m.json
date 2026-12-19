@@ -1,0 +1,34 @@
+{
+  "schema_version": "opennpu.benchmark.v1",
+  "id": "opennpu-v1-zcu102-yolov8n-160m",
+  "design_name": "OpenNPU v1.0 (160 MHz)",
+  "organization": "VIPLAB (Fudan Univ.) & StarSilicon",
+  "board": "ZCU102",
+  "fpga_part": "xczu9eg-ffvb1156-2-e",
+  "evidence_tier": "Tier-2",
+  "single_bitstream_general": true,
+  "model_families_supported": 13,
+  "workload": "YOLOv8n COCO-80 (11-stage 320x320, 160 MHz)",
+  "family": "CNN",
+  "precision": "BF16",
+  "scope_type": "whole_network_silicon",
+  "clock_mhz": 159.984008,
+  "throughput_value": 37.84,
+  "throughput_unit": "FPS",
+  "latency_ms": 26.43,
+  "board_power_w": 4.56,
+  "resources": {
+    "lut": 201182,
+    "bram36": 637.5,
+    "dsp": 342
+  },
+  "receipt_path": "receipts/wholenet_yolov8n_160m.json",
+  "receipt_sha256": "18afda14b1a8287d42b8797a2f8d59e3b86cf4d7864dde38eb89c067da50df4f",
+  "receipt_recompute": {
+    "mode": "wholenet_cycles"
+  },
+  "source_url": null,
+  "repro_command": null,
+  "citation": null,
+  "notes": "COCO-80 320x320 object detection on the same 160/320 MHz bitstream: 26.43 ms pure PL compute (37.84 FPS PL-only), 486.7 ms warm board E2E (2.06 FPS E2E), 4.56 W 18-rail board power, 5/5 matched vs FP32 (IoU >= 0.995, Mean IoU 0.9983), 0 evictions. External AGPL-3.0 weights not redistributed."
+}

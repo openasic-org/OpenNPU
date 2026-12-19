@@ -18,6 +18,7 @@ import uuid
 from contextlib import ExitStack
 from pathlib import Path
 
+from . import contract
 from .runners import BOARD, RUNTIME, runner_path
 from .prebuilt import REQUIRED, FIRMWARE
 
@@ -146,8 +147,10 @@ def parse_args():
     p.add_argument("--bundle-dir", type=Path, default=FIXTURE,
                    help="single-stage image.bin, task.json and expected_out.bin (RTL golden)")
     p.add_argument("--stage0-dir", type=Path, default=BOARD / "fixtures")
+    p.add_argument("--freq-profile", type=int, choices=sorted(contract.CLOCKS), default=contract.DEFAULT_FREQ_PROFILE,
+                   help="Shell frequency profile in MHz (125/140/150/160/166/170, default 140)")
     p.add_argument("--bitstream", type=Path, help="check path against the pinned hardware package")
-    p.add_argument("--expected-bit-sha256", help="additional independent firmware pin")
+    p.add_argument("--expected-bit-sha256", help="additional independent firmware pin (required for non-140M profiles)")
     p.add_argument("--expected-design-id", default=MMU_ID, help="expected MMU ID (hex)")
     p.add_argument("--verifier", type=Path, default=VERIFIER, help="must match the packaged verifier")
     p.add_argument("--repeat", type=int, help="dispatch count (board default 2000, mock 1)")
@@ -307,22 +310,34 @@ class Repro:
         self.run("step2_symmem.log", [sys.executable, "-B", "-m", "opennpu.verifier.symmem", "--self-test"])
         check(read(self.path / "step2_symmem.log"), positive_control_passed=True,
               all_100pct_fail_closed=True, intercepted_count=19, total_fault_cases=19)
-        fw = self.a.bitstream or (BOARD / "bitstream" / FIRMWARE)
-        require(fw.name == FIRMWARE, "unexpected firmware name")
+        expected_fw = contract.firmware_name_for_profile(self.a.freq_profile)
+        fw = self.a.bitstream or (BOARD / "bitstream" / expected_fw)
+        require(fw.name == expected_fw, f"unexpected firmware name (expected {expected_fw})")
         self.env["OPENNPU_BITSTREAM"] = str(fw.resolve())
+        self.env["OPENNPU_FREQ_PROFILE"] = str(self.a.freq_profile)
         require(fw.is_file(), "install the release asset with scripts/fetch_bitstream.sh --local-file PATH")
         digest = sha(fw)
-        require((fw.stat().st_size, digest) == REQUIRED[FIRMWARE], "firmware binding mismatch")
-        if self.a.expected_bit_sha256:
+        if self.a.freq_profile == contract.DEFAULT_FREQ_PROFILE:
+            require((fw.stat().st_size, digest) == REQUIRED[FIRMWARE], "firmware binding mismatch")
+            if self.a.expected_bit_sha256:
+                require(digest == self.a.expected_bit_sha256.lower(), "bitstream pin mismatch")
+        else:
+            require(contract.is_digest((self.a.expected_bit_sha256 or "").lower()),
+                    f"non-140M profile {self.a.freq_profile} MHz requires explicit --expected-bit-sha256")
             require(digest == self.a.expected_bit_sha256.lower(), "bitstream pin mismatch")
+            self.env["OPENNPU_EXPECTED_BIT_SHA256"] = digest
         with fw.open("rb") as f:
             require(bytes.fromhex("665599aa") in f.read(256), "missing bitstream sync word")
         require(self.a.expected_design_id.lower() == MMU_ID, "unexpected design ID pin")
         self.receipt["bitstream_sha256"] = digest
+        self.receipt["shell_profile_mhz"] = self.a.freq_profile
+        self.receipt["board_mhz"] = contract.expected_clock_mhz(self.a.freq_profile)
         self.task_info = prepare_task(self.a.bundle_dir, self.task, self.verify)
         for tag in STAGE0_HASHES:
             verify_fixture(tag, self.a.stage0_dir / tag, self.path)
         self.record("step2_build_hashes.json", bitstream_sha256=digest,
+                    shell_profile_mhz=self.a.freq_profile,
+                    board_mhz=contract.expected_clock_mhz(self.a.freq_profile),
                     symmem_selftest="executed_pass", task=self.task_info, stage0=STAGE0_HASHES)
 
 
@@ -360,11 +375,13 @@ class Repro:
         return d
 
     def setup(self):
-        opts = ["--dry-run"]
+        opts = ["--dry-run", "--freq-profile", str(self.a.freq_profile)]
         if self.live:
             quiescent()
-            opts = ["--execute", "--owner", self.a.owner]
+            opts = ["--execute", "--owner", self.a.owner, "--freq-profile", str(self.a.freq_profile)]
             self.receipt["board_setup_started"] = True
+        if self.a.freq_profile != contract.DEFAULT_FREQ_PROFILE:
+            opts.extend(["--expected-bit-sha256", self.receipt["bitstream_sha256"]])
         self.run("step3_board_up.log", [SCRIPTS / "board_up.sh", *opts])
         if self.live:
             # Exclude both the resident and fleet runners. Teardown takes hw.lock itself.

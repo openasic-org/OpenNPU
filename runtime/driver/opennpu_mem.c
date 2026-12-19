@@ -25,6 +25,7 @@
  */
 
 #include <linux/atomic.h>
+#include <linux/bitmap.h>
 #include <linux/dma-mapping.h>
 #include <linux/fs.h>
 #include <linux/gfp.h>
@@ -34,8 +35,11 @@
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/pfn.h>
+#include <linux/sched.h>
 #include <linux/slab.h>
+#include <linux/spinlock.h>
 #include <linux/uaccess.h>
+#include <linux/version.h>
 #include <linux/vmalloc.h>
 #include <asm/barrier.h>
 
@@ -76,6 +80,7 @@ struct opennpu_file_ctx {
     struct list_head     quarantine_node;
     atomic_t             active_mmaps;
     bool                 dma_active;
+    bool                 alloc_pending;
     u32                  pa_w;
     u32                  count;
     struct opennpu_slot_rec slots[OPENNPU_MAX_SLOTS];
@@ -84,22 +89,124 @@ struct opennpu_file_ctx {
 static struct miscdevice opennpu_miscdev;
 static DEFINE_MUTEX(opennpu_alloc_global_lock);
 static DEFINE_MUTEX(opennpu_quarantine_lock);
+static DEFINE_SPINLOCK(opennpu_owned_lock);
 static LIST_HEAD(opennpu_quarantined_list);
 static u64 opennpu_dmamask = DMA_BIT_MASK(40);
 
-/* Validate every single PFN in [start_pfn, start_pfn + nr_pages) is valid RAM in one zone */
+/*
+ * Module-global tracker of 16 MiB segments currently owned by ANY open or
+ * quarantined FD. Checked in O(1) before alloc_contig_range() so concurrent
+ * multi-FD allocations (e.g., 4 FDs in opennpu-llama or 77 FDs in resident
+ * chains) NEVER call start_isolate_page_range() on already-owned or
+ * quarantined DMA segments.
+ */
+#define OPENNPU_LOW_DDR_SEGS    128U /* 0x0000_0000 .. 0x8000_0000 (2 GiB) */
+#define OPENNPU_HIGH_DDR_SEGS   128U /* 0x8_0000_0000 .. 0x8_8000_0000 (2 GiB) */
+#define OPENNPU_OWNED_EXTRA_CAP 256U /* Arbitrary >40-bit VU13P segments */
+static DECLARE_BITMAP(opennpu_owned_low, OPENNPU_LOW_DDR_SEGS);
+static DECLARE_BITMAP(opennpu_owned_high, OPENNPU_HIGH_DDR_SEGS);
+static u64 opennpu_owned_extra[OPENNPU_OWNED_EXTRA_CAP];
+static u32 opennpu_owned_extra_cnt;
+
+static bool opennpu_owned_is_set(u64 pa)
+{
+    unsigned long flags;
+    bool owned = false;
+
+    if ((pa & OPENNPU_SEG_MASK) != 0ULL)
+        return true;
+
+    spin_lock_irqsave(&opennpu_owned_lock, flags);
+    if (pa < 0x80000000ULL) {
+        owned = test_bit((unsigned long)(pa >> OPENNPU_SEG_SHIFT), opennpu_owned_low);
+    } else if (pa >= OPENNPU_HIGH_DDR_BASE && pa < OPENNPU_HIGH_DDR_END) {
+        owned = test_bit((unsigned long)((pa - OPENNPU_HIGH_DDR_BASE) >> OPENNPU_SEG_SHIFT),
+                         opennpu_owned_high);
+    } else {
+        u32 i;
+        for (i = 0; i < opennpu_owned_extra_cnt; ++i) {
+            if (opennpu_owned_extra[i] == pa) {
+                owned = true;
+                break;
+            }
+        }
+    }
+    spin_unlock_irqrestore(&opennpu_owned_lock, flags);
+    return owned;
+}
+
+static void opennpu_owned_set(u64 pa)
+{
+    unsigned long flags;
+
+    if ((pa & OPENNPU_SEG_MASK) != 0ULL)
+        return;
+
+    spin_lock_irqsave(&opennpu_owned_lock, flags);
+    if (pa < 0x80000000ULL) {
+        set_bit((unsigned long)(pa >> OPENNPU_SEG_SHIFT), opennpu_owned_low);
+    } else if (pa >= OPENNPU_HIGH_DDR_BASE && pa < OPENNPU_HIGH_DDR_END) {
+        set_bit((unsigned long)((pa - OPENNPU_HIGH_DDR_BASE) >> OPENNPU_SEG_SHIFT),
+                opennpu_owned_high);
+    } else {
+        u32 i;
+        bool found = false;
+        for (i = 0; i < opennpu_owned_extra_cnt; ++i) {
+            if (opennpu_owned_extra[i] == pa) {
+                found = true;
+                break;
+            }
+        }
+        if (!found && opennpu_owned_extra_cnt < OPENNPU_OWNED_EXTRA_CAP)
+            opennpu_owned_extra[opennpu_owned_extra_cnt++] = pa;
+    }
+    spin_unlock_irqrestore(&opennpu_owned_lock, flags);
+}
+
+static void opennpu_owned_clear(u64 pa)
+{
+    unsigned long flags;
+
+    if ((pa & OPENNPU_SEG_MASK) != 0ULL)
+        return;
+
+    spin_lock_irqsave(&opennpu_owned_lock, flags);
+    if (pa < 0x80000000ULL) {
+        clear_bit((unsigned long)(pa >> OPENNPU_SEG_SHIFT), opennpu_owned_low);
+    } else if (pa >= OPENNPU_HIGH_DDR_BASE && pa < OPENNPU_HIGH_DDR_END) {
+        clear_bit((unsigned long)((pa - OPENNPU_HIGH_DDR_BASE) >> OPENNPU_SEG_SHIFT),
+                  opennpu_owned_high);
+    } else {
+        u32 i;
+        for (i = 0; i < opennpu_owned_extra_cnt; ++i) {
+            if (opennpu_owned_extra[i] == pa) {
+                opennpu_owned_extra[i] = opennpu_owned_extra[--opennpu_owned_extra_cnt];
+                break;
+            }
+        }
+    }
+    spin_unlock_irqrestore(&opennpu_owned_lock, flags);
+}
+
+/* Validate every single PFN in [start_pfn, start_pfn + nr_pages) is valid non-reserved RAM in one zone */
 static bool opennpu_pfn_range_valid_ram(unsigned long start_pfn, unsigned long nr_pages)
 {
     unsigned long pfn;
+    struct page *pg0;
     struct zone *z0;
 
     if (nr_pages == 0 || !pfn_valid(start_pfn))
         return false;
-    z0 = page_zone(pfn_to_page(start_pfn));
+    pg0 = pfn_to_page(start_pfn);
+    if (PageReserved(pg0))
+        return false;
+    z0 = page_zone(pg0);
     for (pfn = start_pfn + 1; pfn < start_pfn + nr_pages; ++pfn) {
+        struct page *pg;
         if (!pfn_valid(pfn))
             return false;
-        if (page_zone(pfn_to_page(pfn)) != z0)
+        pg = pfn_to_page(pfn);
+        if (PageReserved(pg) || page_zone(pg) != z0)
             return false;
     }
     return true;
@@ -122,8 +229,12 @@ static bool opennpu_addr_aligned_direct(u64 pa, dma_addr_t dma, u32 pa_w)
 
 static void opennpu_free_slot(struct device *dev, struct opennpu_slot_rec *s)
 {
+    u64 pa;
+
     if (!s || s->method == OPENNPU_METHOD_NONE)
         return;
+
+    pa = s->phys_addr;
 
     switch (s->method) {
     case OPENNPU_METHOD_DMA_CMA:
@@ -149,12 +260,22 @@ static void opennpu_free_slot(struct device *dev, struct opennpu_slot_rec *s)
     default:
         break;
     }
+    /* Clear ownership ONLY after pages are returned (quarantined slots stay marked). */
+    opennpu_owned_clear(pa);
     memset(s, 0, sizeof(*s));
 }
 
+/*
+ * Caller MUST hold opennpu_alloc_global_lock followed by ctx->lock so page
+ * return and owned-bitmap clear are atomic with respect to concurrent
+ * allocations on other FDs (prevents an allocated PA's owned bit from being
+ * cleared by an earlier owner returning pages).
+ */
 static void opennpu_free_all_locked(struct device *dev, struct opennpu_file_ctx *ctx)
 {
     u32 i;
+    lockdep_assert_held(&opennpu_alloc_global_lock);
+    lockdep_assert_held(&ctx->lock);
     for (i = 0; i < ctx->count; ++i)
         opennpu_free_slot(dev, &ctx->slots[i]);
     ctx->count = 0;
@@ -347,6 +468,12 @@ static int opennpu_try_alloc_contig_scan(
         dma_addr_t dma;
         int rc;
 
+        cond_resched();
+
+        /* O(1) skip for segments already owned by any live or quarantined FD */
+        if (opennpu_owned_is_set(pa))
+            continue;
+
         if (!opennpu_os_headroom_ok(OPENNPU_SEG_PAGES))
             return -EDQUOT;
 
@@ -430,13 +557,17 @@ static int opennpu_release(struct inode *inode, struct file *filp)
 
     if (ctx) {
         bool keep_quarantined = false;
+        /* Lock order: opennpu_alloc_global_lock -> ctx->lock -> opennpu_owned_lock */
+        mutex_lock(&opennpu_alloc_global_lock);
         mutex_lock(&ctx->lock);
-        if (ctx->dma_active && ctx->count > 0) {
+        if ((ctx->alloc_pending || ctx->dma_active || atomic_read(&ctx->active_mmaps) != 0) &&
+            ctx->count > 0) {
             keep_quarantined = true;
         } else {
             opennpu_free_all_locked(opennpu_miscdev.this_device, ctx);
         }
         mutex_unlock(&ctx->lock);
+        mutex_unlock(&opennpu_alloc_global_lock);
         filp->private_data = NULL;
         if (keep_quarantined) {
             /* Driver-enforced DMA lifetime protection: retain until module unload/reset */
@@ -461,6 +592,7 @@ static int opennpu_mmap(struct file *filp, struct vm_area_struct *vma)
     unsigned long seg_pages = (unsigned long)OPENNPU_SEG_PAGES;
     unsigned long slot_idx_ul;
     struct opennpu_slot_rec *s;
+    const struct vm_operations_struct *orig_ops;
     u32 slot_idx;
     int rc;
 
@@ -475,11 +607,22 @@ static int opennpu_mmap(struct file *filp, struct vm_area_struct *vma)
     slot_idx = (u32)slot_idx_ul;
 
     mutex_lock(&ctx->lock);
+    if (ctx->alloc_pending) {
+        mutex_unlock(&ctx->lock);
+        return -EBUSY;
+    }
     if (slot_idx >= ctx->count) {
         mutex_unlock(&ctx->lock);
         return -EINVAL;
     }
     s = &ctx->slots[slot_idx];
+    /*
+     * Snapshot incoming vm_ops before mapping: Linux 5.15 initializes vma->vm_ops
+     * to &dummy_vm_ops (non-NULL), so checking vma->vm_ops != NULL would trigger
+     * a false WARN_ON and panic under panic_on_warn=1. Comparing against orig_ops
+     * detects only actual backend vm_ops installation without false positives.
+     */
+    orig_ops = vma->vm_ops;
     if (s->method == OPENNPU_METHOD_DMA_CMA) {
         /* Coherent CMA: use dma_mmap_attrs with aligned slice offset */
         vma->vm_pgoff = (unsigned long)(s->cma_offset >> PAGE_SHIFT);
@@ -490,9 +633,19 @@ static int opennpu_mmap(struct file *filp, struct vm_area_struct *vma)
         rc = remap_pfn_range(vma, vma->vm_start, pfn, size, vma->vm_page_prot);
     }
     if (rc == 0) {
-        vma->vm_private_data = ctx;
-        vma->vm_ops = &opennpu_vm_ops;
-        atomic_inc(&ctx->active_mmaps);
+        if (vma->vm_ops != orig_ops) {
+            pr_err_once("opennpu_mem: unexpected backend vm_ops override in mmap\n");
+            rc = -EOPNOTSUPP;
+        } else {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+            vm_flags_set(vma, VM_DONTCOPY);
+#else
+            vma->vm_flags |= VM_DONTCOPY;
+#endif
+            vma->vm_private_data = ctx;
+            vma->vm_ops = &opennpu_vm_ops;
+            atomic_inc(&ctx->active_mmaps);
+        }
     }
     mutex_unlock(&ctx->lock);
     return rc;
@@ -526,7 +679,7 @@ static long opennpu_ioctl(struct file *filp, unsigned int cmd, unsigned long arg
 
         mutex_lock(&opennpu_alloc_global_lock);
         mutex_lock(&ctx->lock);
-        if (ctx->count != 0) {
+        if (ctx->count != 0 || ctx->alloc_pending) {
             mutex_unlock(&ctx->lock);
             mutex_unlock(&opennpu_alloc_global_lock);
             return -EBUSY;
@@ -566,6 +719,7 @@ static long opennpu_ioctl(struct file *filp, unsigned int cmd, unsigned long arg
 
             if (i < req.ro_slots)
                 s->flags |= OPENNPU_SLOT_FLAG_RO;
+            opennpu_owned_set(s->phys_addr);
             ctx->count++;
         }
 
@@ -575,17 +729,30 @@ static long opennpu_ioctl(struct file *filp, unsigned int cmd, unsigned long arg
             mutex_unlock(&opennpu_alloc_global_lock);
             return -ENOMEM;
         }
-        if (copy_to_user((void __user *)arg, &req, sizeof(req))) {
-            /* Transactional rollback on copyout failure (ctx->pa_w untouched) */
-            opennpu_free_all_locked(dev, ctx);
-            mutex_unlock(&ctx->lock);
-            mutex_unlock(&opennpu_alloc_global_lock);
-            return -EFAULT;
-        }
         ctx->pa_w = req.pa_w;
+        /*
+         * Mark allocation pending and release locks BEFORE copy_to_user() to
+         * prevent lockdep AB-BA deadlock with opennpu_mmap() (mmap_lock -> ctx->lock)
+         * while blocking concurrent shared-FD FREE/ALLOC/mmap races until commit.
+         */
+        ctx->alloc_pending = true;
         mutex_unlock(&ctx->lock);
         mutex_unlock(&opennpu_alloc_global_lock);
-        return 0;
+
+        {
+            bool copy_err = (copy_to_user((void __user *)arg, &req, sizeof(req)) != 0);
+
+            mutex_lock(&opennpu_alloc_global_lock);
+            mutex_lock(&ctx->lock);
+            ctx->alloc_pending = false;
+            if (copy_err && !ctx->dma_active && atomic_read(&ctx->active_mmaps) == 0) {
+                opennpu_free_all_locked(dev, ctx);
+                ctx->pa_w = OPENNPU_PA_W_ZCU102;
+            }
+            mutex_unlock(&ctx->lock);
+            mutex_unlock(&opennpu_alloc_global_lock);
+            return copy_err ? -EFAULT : 0;
+        }
     }
 
     case OPENNPU_MEM_IOC_GET_SLOTS: {
@@ -597,6 +764,11 @@ static long opennpu_ioctl(struct file *filp, unsigned int cmd, unsigned long arg
             return -ENOMEM;
 
         mutex_lock(&ctx->lock);
+        if (ctx->alloc_pending) {
+            mutex_unlock(&ctx->lock);
+            kfree(tbl);
+            return -EBUSY;
+        }
         tbl->count = ctx->count;
         tbl->pa_w  = ctx->pa_w;
         for (i = 0; i < ctx->count; ++i) {
@@ -636,6 +808,10 @@ static long opennpu_ioctl(struct file *filp, unsigned int cmd, unsigned long arg
             return -EINVAL;
 
         mutex_lock(&ctx->lock);
+        if (ctx->alloc_pending) {
+            mutex_unlock(&ctx->lock);
+            return -EBUSY;
+        }
         if (req.slot_idx >= ctx->count) {
             mutex_unlock(&ctx->lock);
             return -EINVAL;
@@ -659,17 +835,26 @@ static long opennpu_ioctl(struct file *filp, unsigned int cmd, unsigned long arg
     }
 
     case OPENNPU_MEM_IOC_FREE:
+        /* Serialize free-and-clear with cross-FD allocations: global -> ctx -> owned */
+        mutex_lock(&opennpu_alloc_global_lock);
         mutex_lock(&ctx->lock);
-        if (ctx->dma_active || atomic_read(&ctx->active_mmaps) != 0) {
+        if (ctx->alloc_pending || ctx->dma_active || atomic_read(&ctx->active_mmaps) != 0) {
             mutex_unlock(&ctx->lock);
+            mutex_unlock(&opennpu_alloc_global_lock);
             return -EBUSY;
         }
         opennpu_free_all_locked(dev, ctx);
+        ctx->pa_w = OPENNPU_PA_W_ZCU102;
         mutex_unlock(&ctx->lock);
+        mutex_unlock(&opennpu_alloc_global_lock);
         return 0;
 
     case OPENNPU_MEM_IOC_DMA_BEGIN:
         mutex_lock(&ctx->lock);
+        if (ctx->alloc_pending) {
+            mutex_unlock(&ctx->lock);
+            return -EBUSY;
+        }
         if (ctx->count == 0) {
             mutex_unlock(&ctx->lock);
             return -EINVAL;
@@ -680,6 +865,10 @@ static long opennpu_ioctl(struct file *filp, unsigned int cmd, unsigned long arg
 
     case OPENNPU_MEM_IOC_DMA_END:
         mutex_lock(&ctx->lock);
+        if (ctx->alloc_pending) {
+            mutex_unlock(&ctx->lock);
+            return -EBUSY;
+        }
         ctx->dma_active = false;
         mutex_unlock(&ctx->lock);
         return 0;
@@ -732,6 +921,7 @@ static void __exit opennpu_mem_exit(void)
     struct device *dev = opennpu_miscdev.this_device;
 
     mutex_lock(&opennpu_quarantine_lock);
+    mutex_lock(&opennpu_alloc_global_lock);
     list_for_each_entry_safe(ctx, tmp, &opennpu_quarantined_list, quarantine_node) {
         list_del(&ctx->quarantine_node);
         mutex_lock(&ctx->lock);
@@ -740,6 +930,7 @@ static void __exit opennpu_mem_exit(void)
         mutex_destroy(&ctx->lock);
         kfree(ctx);
     }
+    mutex_unlock(&opennpu_alloc_global_lock);
     mutex_unlock(&opennpu_quarantine_lock);
 
     misc_deregister(&opennpu_miscdev);

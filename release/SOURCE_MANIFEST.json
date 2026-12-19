@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "runtime/Makefile",
-      "sha256": "121c26492c9279595583f884e49ba9ecb714ae86f5743616e1413b8e12942e23"
+      "sha256": "377fd1dcfb1f5b535e9167b3cda7cd01f1019b1ada37b3fbebd15196c1a9955c"
     },
     {
       "path": "runtime/driver/opennpu_mem_uapi.h",
@@ -11,11 +11,11 @@
     },
     {
       "path": "runtime/hal/opennpu_hal.c",
-      "sha256": "fd43093f0c9231724dc4c651dee7a184d66d2f7ba551df0f50f759c94c5acb6c"
+      "sha256": "f96f916eb52b31991790e54723b89ee2632166c0c171b53ed4797b190bdd2c62"
     },
     {
       "path": "runtime/hal/opennpu_hal.h",
-      "sha256": "464e854974fd1649fec1bad36e874deb81f9d56cda1cd84c6814ca0544b3ff54"
+      "sha256": "b2b7be7ec76d895531e465c1636497c054a2585950af9d28b8a2ccab330762c3"
     },
     {
       "path": "runtime/hal/opennpu_lifecycle.h",
@@ -23,7 +23,7 @@
     },
     {
       "path": "runtime/hal/opennpu_power.c",
-      "sha256": "f09cfc7848d723403b2a5f034e9054e2798da65d55aea08e6898ee90bac5355d"
+      "sha256": "8c691af6557d4893066518df16fd6cf3e915f830ac153d81f75da957d76bd648"
     },
     {
       "path": "runtime/hal/opennpu_power.h",
@@ -39,7 +39,7 @@
     },
     {
       "path": "python/opennpu/board/io.py",
-      "sha256": "99e0798ebd80ca606a9ce0f4378f55c8c08a85577fd6b068cd608b7487272749"
+      "sha256": "54678e939e77a831ca65faa37187baf030e3b2c2136f32a151f096760cf052dc"
     },
     {
       "path": "python/opennpu/board/io_decode.py",
@@ -63,7 +63,7 @@
     },
     {
       "path": "python/opennpu/board/repro_zcu102.py",
-      "sha256": "1e8257f2855065d724bba1c83534c70352a5cf6795f6f58e9db8825645044c36"
+      "sha256": "48c29cc82ea86fba95c8024e9c8a56b145d937939e91e8586fd9ab4737c1b7f3"
     },
     {
       "path": "python/opennpu/board/resident_worker.py",
@@ -75,11 +75,11 @@
     },
     {
       "path": "python/opennpu/board/runtime.py",
-      "sha256": "edc91a66839d9113fedd49f80af7dd224387a7b3b38b86e1e2ad30d9a1fd6988"
+      "sha256": "52e54b5caae33f02d2681ec0d5ddfcb58887388b9f2c8ebf1bfc6cf27ea6e4c4"
     },
     {
       "path": "python/opennpu/board/starter_pack.py",
-      "sha256": "fe96121aecc7ceaccc125e93122c77d481a090a047f3bd716911322971c7f748"
+      "sha256": "7b2d1a27c5655737ad7f7e15f9a142b35084668ae082629c25329bbb3b46b5c3"
     },
     {
       "path": "python/opennpu/board/token_text.py",
@@ -87,7 +87,7 @@
     },
     {
       "path": "python/opennpu/board/visage.py",
-      "sha256": "e672de360d3e6b3d525933d3c3b91335cf6206b4694e7cfa8de33339e70d55bc"
+      "sha256": "fb806bd96a4f8d4bee5f6d7cf8f4febc3d68101e4f7d56630c759f3c3857b2fc"
     },
     {
       "path": "python/opennpu/board/vision_audio.py",
@@ -95,7 +95,7 @@
     },
     {
       "path": "runtime/runner/opennpu_chain.c",
-      "sha256": "4a9b8ed72498c11a8ce5955114c2ca3158d857ce82eb25c2226bd2c7c34adb02"
+      "sha256": "76ae9df30027e02868afa2f46bc7859d3009bb711c9cc4675cf7475accd5f5ca"
     },
     {
       "path": "runtime/runner/opennpu_run.c",
@@ -111,7 +111,7 @@
     },
     {
       "path": "runtime/runner/resident.inc",
-      "sha256": "2bd12bf7099bc2c91a6a9e8cab2907e5d1ab0415d632262be339127261684c98"
+      "sha256": "d52ee6ce5218552241c3d1c94410cc0358d862b827a6b645c9a381061863684e"
     }
   ]
 }

@@ -18,8 +18,9 @@ MOCK := OPENNPU_MOCK=1 OPENNPU_INA226_ROOT=
 vpath %.c hal runner driver llama_backend
 vpath %.cpp llama_backend
 
-.PHONY: all tests test driver clean FORCE
+.PHONY: all tests test driver zcu102 clean FORCE
 all: $(HAL) $(GGML) $(PROGRAMS)
+zcu102: all driver
 tests: all $(TESTS)
 
 # Keep cross builds and native builds distinct even when switching in place.

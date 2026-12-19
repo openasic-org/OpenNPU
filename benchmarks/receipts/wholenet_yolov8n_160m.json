@@ -1,0 +1,36 @@
+{
+  "model": "yolov8n_coco80_320_160m",
+  "passed": true,
+  "backend": "zcu102",
+  "mock": false,
+  "silicon_qualified": true,
+  "clock_mhz": 159.984008,
+  "bitstream_sha256": "1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd",
+  "total_cycles": 4227817,
+  "estimated_ms_at_clock_mhz": 26.426,
+  "elapsed_wall_s": 0.487,
+  "dispatches": 11,
+  "peak_resident_mb": 176.0,
+  "resident_evictions": 0,
+  "stage_copies": 105,
+  "power_enabled": true,
+  "power_qualified": true,
+  "power_rail_count": 18,
+  "avg_power_w": 4.555,
+  "matched_vs_fp32": "5/5",
+  "mean_matched_iou": 0.99827,
+  "min_matched_iou": 0.99577,
+  "closed_loop_visage50_detection": {
+    "detections_count": 1,
+    "detections_summary": [
+      [
+        "person",
+        0.93956
+      ]
+    ],
+    "pl_ms": 26.443,
+    "pl_fps": 37.82,
+    "warm_wall_ms": 496.939,
+    "power_w": 4.547
+  }
+}

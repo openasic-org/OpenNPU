@@ -6,8 +6,8 @@ OpenNPU hardware primitives (`dma_transfer`, `dma_rows`, `broadcast_bias`, `pair
 
 1. `DepthwiseConvOp`:
    Pure-compiler In-SRAM Halo Shift-and-Accumulate depthwise Conv2D / Conv1D (and general
-   strided fallback). Eliminates 96.875%+ wasted zero-MACs from naive block-diagonal dense
-   expansion on C=32+ depthwise convolutions and unifies 2D DWConv + 1D causal ShortConv.
+   strided fallback). Wide spatial filters can share work with a diagonal PE panel
+   while the VPU streams the remaining rows.
 2. `DynamicMatMulOp`:
    Dynamic activation-by-activation BF16 batched/unbatched MatMul via `OP18`
    (`pack_attention_operand`) + `OP2` (`paired_projection`), supporting arbitrary non-tile
@@ -246,6 +246,43 @@ def _depthwise_pair_imem(channels: int, cols: int) -> tuple[int, ...]:
     return schedule_vpu_2wide_dual_issue(a.code, any2_pipes=False)[0]
 
 
+def _depthwise_panel(tag, x, y, weights, storage, bias_ddr, *, ih, iw, ow, stop, kh, kw, pt, pl):
+    """Use the other tensor bank to process independent rows on the PE."""
+    taps, c = weights.shape
+    k = taps * c
+    diag = np.zeros((c, taps, c), dtype='<u2')
+    channels = np.arange(c)
+    diag[channels, :, channels] = weights.T
+    wire = _pack_paired_b_panel_fast(diag.reshape(c, k), 0, c, k)
+    yield dma_transfer(tag+'.diag', group='W0', sram=0, ddr=storage.place(wire), size=len(wire))
+    pitch = 2 * iw * c
+    m = 2 * ow
+    acc = 2 * m * k
+    result = acc
+    if bias_ddr is not None:
+        result += 4 * m * c
+        bias = result + 4 * m * c
+        yield dma_transfer(tag+'.panel_bias', group='X1', sram=bias, ddr=bias_ddr, size=4*c)
+    for row in range(0, stop, 2):
+        name = f'{tag}.panel{row}'
+        first = max(0, row - pt)
+        yield rev8_window_load(
+            name+'.load', group='X1', src_byte=x.address + first * pitch, dst_byte=0,
+            strip_bytes=2 * kw * c, kh=kh, out_w=ow, out_h=2,
+            ky_ddr=pitch, ky_sram=2 * kw * c, ox_ddr=2 * c, ox_sram=2 * k,
+            oy_ddr=pitch, oy_sram=2 * k * ow, coalesce=False, pad_en=True,
+            in_h=ih-first, stride_h=1, pad_top=max(0, pt-row),
+            in_w_w=pitch//16, sw_w=c//8, pl_w=pl*c//8, r_cols=max(0, ow+kw-1-pl-iw),
+        )
+        yield paired_projection(name+'.pe', m=m, n=c, k=k, a_group='X1', b_group='W0',
+                                c_group='X1', a=0, b=0, c=acc, c_stride=4*c)
+        if bias_ddr is not None:
+            yield broadcast_bias(name+'.bias', group='X1', rows=m, columns=c,
+                                 a=acc, bias=bias, c=result, a_stride=4*c, c_stride=4*c, bf16=False)
+        yield dma_transfer(name+'.store', group='X1', sram=result, store=True,
+                           ddr=y.address+row*ow*4*c, size=4*m*c)
+
+
 def lower_depthwise_conv_comp(
     op: DepthwiseConvOp,
     *,
@@ -421,7 +458,33 @@ def lower_depthwise_conv_comp(
             bias_ddr = storage.place(b_rep.ljust(bias_sram_bytes, b'\0'))
 
         # Compute slab list and column strips
-        slabs = [(oy0, min(slab_oh, oh - oy0)) for oy0 in range(0, oh, slab_oh)]
+        # Reserve X1 for paired PE windows if the remaining halo fits X0.
+        # Wider filters spend more dense MACs per useful channel. Account
+        # for both FP32 output buffers and the resident bias vector.
+        split = 0
+        k = num_taps * c
+        panel_bytes = 2 * ow * (2 * k + 4 * c)
+        if bias_ddr is not None:
+            panel_bytes += (2 * ow + 1) * 4 * c
+        candidate = align((oh + 1) // 2 if c <= 32 else (oh + 2) // 3, 4)
+        # Avoid a diagonal PE product when a channel has taps beyond
+        # the shared exponent range. Zeros do not set the exponent.
+        safe = False
+        if planes > 1:
+            exponents = (w_u16 >> 7) & 255
+            smallest = np.where(w_u16 & 0x7fff, exponents, 255).min(axis=0)
+            safe = np.all(exponents.max(axis=0) < smallest + 15)
+        if (safe and 0 < oh - candidate <= max_slab_oh and overlap
+                and dh == dw == 1 and kw >= 3 and c <= 64 and c % 16 == 0
+                and 2 * k * c <= CAPACITY['W0'] and y_val.pitch == 4 * c
+                and k % 32 == 0 and ow % 4 == 0 and panel_bytes <= CAPACITY['X1']
+                and ih <= 65535 and iw * c // 8 <= 4095 and pt < kh and pb < kh and pl < kw and pr < kw
+                and can_use_v8_window_conv2d(input_hw=op.input_hw, kernel=op.kernel,
+                                             stride=op.stride, dilation=op.dilation,
+                                             padding=op.padding, ci_phys=c, co_phys=c)):
+            split = candidate
+            slab_oh = oh - split
+        slabs = [(oy0, min(slab_oh, oh - oy0)) for oy0 in range(split, oh, slab_oh)]
         col_strips = [(ox0, min(ow_tile, ow - ox0)) for ox0 in range(0, ow, ow_tile)]
         max_x_pad_bytes = max(
             align(((cnt - 1) * sh + (kh - 1) * dh + 1) * in_row_bytes * planes, 64)
@@ -719,15 +782,20 @@ def lower_depthwise_conv_comp(
         if pending_store is not None:
             commands.append(pending_store)
 
+        if split:
+            commands.extend(_depthwise_panel(tag, x_val, y_val, w_u16, storage, bias_ddr,
+                                             ih=ih, iw=iw, ow=ow, stop=split,
+                                             kh=kh, kw=kw, pt=pt, pl=pl))
         pages = _pack_pages(commands, page_limit=page_limit, overlap=overlap)
         meta = dict(
             strategy='in_sram_halo_maxpool' if is_maxpool else 'in_sram_halo_shift_accumulate',
+            pe_rows=split,
             slabs=len(slabs),
             slab_oh=slab_oh,
             ow_tile=ow_tile,
             col_strips=len(col_strips),
-            peak_x_bytes=peak_x,
-            weight_bytes=w_rep_len,
+            peak_x_bytes=max(peak_x, panel_bytes if split else 0),
+            weight_bytes=w_rep_len + (2 * k * c if split else 0),
             commands=len(commands),
             pages=len(pages),
         )
@@ -739,7 +807,9 @@ def lower_depthwise_conv_comp(
     count = oh * ow
     pix_grp = 1
     if has_matrix_engine and (not is_maxpool) and c % 8 == 0:
-        for cand_g in (8, 4, 2):
+        # One pixel already supplies eight vectors at this width.
+        # A single broadcast vector also avoids a separate tail command.
+        for cand_g in (() if hw_profile == 'opennpu_v1' and c >= 64 else (8, 4, 2)):
             gc = cand_g * c
             if (
                 gc <= 4096
@@ -1155,7 +1225,7 @@ def lower_dynamic_matmul(
     # Preserve a contiguous result for short products. Transposed B
     # benefits from overlapping the pack and the two X-bank stripes.
     stripe_rows = max_stripe
-    if overlap and (m > 32 or op.transpose_b):
+    if overlap and (m >= 32 or op.transpose_b):
         stripe_rows = min(64, max_stripe, align((m + 1) // 2, 8))
     c_off = align(stripe_rows * a_stride, 64)
 
@@ -4126,14 +4196,15 @@ def _lower_direct_nhwc_groupnorm(
         VCHAIN_B_SQR,
         VCHAIN_C_BYPASS,
         VCHAIN_S0_VLD0,
-        VCHAIN_S1_NONE,
+        VCHAIN_RB_S0,
+        VCHAIN_S1_RB,
         VCHAIN_S1_VLD1,
         VCHAIN_S2_NONE,
         VCHAIN_S2_VLD2,
         VCHAIN_VST_FP32_CFG,
         VPU_HW_SFU_RSQRT,
         VPUHardwareAssembler,
-        validate_vpu_hw_program,
+        schedule_vpu_2wide_dual_issue,
     )
 
     n_pix, c_ch = op.output.shape
@@ -4166,15 +4237,16 @@ def _lower_direct_nhwc_groupnorm(
     cap_x = CAPACITY['X0']
     s_x = s_hdr_end
     s_out = align(s_x + tile_rows * rb, 64)
-    s_tmp_c8_cand = align(s_out + tile_rows * rb, 64)
-    use_r8_p2 = (c_ch == 8) and (s_tmp_c8_cand + tile_rows * rb <= cap_x)
-    s_tmp_c8 = s_tmp_c8_cand if use_r8_p2 else -1
-    peak_x = (s_tmp_c8 + tile_rows * rb) if use_r8_p2 else (s_out + tile_rows * rb)
+    scratch = align(s_out + tile_rows * rb, 64)
+    batch_variance = (c_ch in (8, 16, 32) and tiles[-1][1] % 8 == 0
+                      and scratch + tile_rows * rb <= cap_x)
+    sum_scratch = scratch if batch_variance else -1
+    peak_x = (sum_scratch + tile_rows * rb) if batch_variance else (s_out + tile_rows * rb)
     if peak_x > cap_x:
         raise ValueError(f'Direct NHWC GroupNorm peak X0 {peak_x} > {cap_x}')
 
     def _place_imem(tag_k: str, words: tuple[int, ...]) -> tuple[int, int, int]:
-        validate_vpu_hw_program(words)
+        words, _ = schedule_vpu_2wide_dual_issue(words, any2_pipes=False)
         if len(words) > 64:
             raise ValueError(f'Direct NHWC GroupNorm kernel {tag_k} ({len(words)} words) exceeds IMEM64')
         raw = b''.join(struct.pack('<Q', int(w)) for w in words)
@@ -4254,6 +4326,28 @@ def _lower_direct_nhwc_groupnorm(
             a1r.vst(3, 0, bf16=False)
             a1r.halt()
             k1_r8_imem = _place_imem('v10_dgn_fp32_vsum_r8z:', tuple(a1r.code))
+
+    # For narrow contiguous tiles, load several complete rows per trip.
+    # Independent vector loads overlap adds without changing channel sums.
+    vectors = c_ch // 8
+    batch = max(1, 8 // vectors)
+    sum_batch = None
+    if vectors in (2, 4) and (tiles[0][1] % batch == 0 or batch_variance):
+        a = VPUHardwareAssembler()
+        a.smovi(15, 0.)
+        for b in range(vectors):
+            a.vmov(b, 15, from_scalar=True)
+        a.loop_begin(0, 1)
+        for b in range(8):
+            a.vld(8 + b, 0, bf16=False)
+        for b in range(8):
+            a.vadd(b % vectors, b % vectors, 8 + b)
+        a.loop_end(0)
+        a.aset_base(3, 0)
+        for b in range(vectors):
+            a.vst(3, b, bf16=False)
+        a.halt()
+        sum_batch = _place_imem('vsum_batch:', tuple(a.code))
 
     # K2_var_vsum: Fused Pass-2 centered variance accumulation `acc = RN32(RN32((x + neg_mu)^2) + acc)`
     # (`s_x + prev + s_neg_mu -> s_out`, ZERO `s_out` tile writes, ZERO OP21 span aliasing, 10/16/28 words!)
@@ -4368,38 +4462,28 @@ def _lower_direct_nhwc_groupnorm(
         s0_src=VCHAIN_S0_VLD0, s1_src=VCHAIN_S1_VLD1, s2_src=VCHAIN_S2_NONE,
         sink_vst=VCHAIN_VST_FP32_CFG,
     )
-    a3.loop_begin(0, 1)
-    a3.vchain_run(agu_dst=3, src0=0, src1=1)
-    a3.loop_end(0)
+    a3.vchain_run(agu_dst=3, src0=0, src1=1, vec_count=tiles[-1][1] * vectors, use_imm_cnt=True)
     a3.halt()
     k3_imem = _place_imem('v10_dgn_subsqr:', tuple(a3.code))
 
-    # K4a: Centered normalization `x_hat = (x + neg_mu) * rstd` over `[cnt, C]` FP32 (VSTREAM II=1, 5 words)
-    a4a = VPUHardwareAssembler()
-    a4a.vchain_cfg(
-        stage_a=VCHAIN_A_ADD, stage_b=VCHAIN_B_MUL_S2, stage_c=VCHAIN_C_BYPASS,
-        s0_src=VCHAIN_S0_VLD0, s1_src=VCHAIN_S1_VLD1, s2_src=VCHAIN_S2_VLD2,
-        sink_vst=VCHAIN_VST_FP32_CFG,
-    )
-    a4a.loop_begin(0, 1)
-    a4a.vchain_run(agu_dst=3, src0=0, src1=1, src2=2)
-    a4a.loop_end(0)
-    a4a.halt()
-    k4a_imem = _place_imem('v10_dgn_norm:', tuple(a4a.code))
+    def final_pass(affine: bool, count: int):
+        # A dense tile needs only one stream. Cache the first broadcast
+        # row in the row buffer and wrap the second on the other port.
+        a = VPUHardwareAssembler()
+        a.vchain_cfg(stage_a=VCHAIN_A_BYPASS, s0_src=VCHAIN_S0_VLD0, tap_rb=VCHAIN_RB_S0)
+        a.vchain_run(agu_dst=3, src0=1)
+        a.vchain_cfg(
+            stage_a=VCHAIN_A_FMA if affine else VCHAIN_A_ADD,
+            stage_b=VCHAIN_B_BYPASS if affine else VCHAIN_B_MUL_S2,
+            s0_src=VCHAIN_S0_VLD0, s1_src=VCHAIN_S1_RB, s2_src=VCHAIN_S2_VLD2,
+            sink_vst=VCHAIN_VST_FP32_CFG,
+        )
+        a.vchain_run(agu_dst=3, src0=0, src2=2, vec_count=count * vectors, use_imm_cnt=True)
+        a.halt()
+        return _place_imem('v10_dgn_affine:' if affine else 'v10_dgn_norm:', tuple(a.code))
 
-    # K4b: Two-rounding unfused `VCHAIN_A_FMA` affine `y = RN32(RN32(x_hat * gamma) + beta)` (VSTREAM II=1, 5 words)
-    a4b = VPUHardwareAssembler()
-    a4b.vchain_cfg(
-        stage_a=VCHAIN_A_FMA, stage_b=VCHAIN_B_BYPASS, stage_c=VCHAIN_C_BYPASS,
-        s0_src=VCHAIN_S0_VLD0, s1_src=VCHAIN_S1_VLD1, s2_src=VCHAIN_S2_VLD2,
-        sink_vst=VCHAIN_VST_FP32_CFG,
-    )
-    a4b.loop_begin(0, 1)
-    a4b.vchain_run(agu_dst=3, src0=0, src1=1, src2=2)
-    a4b.loop_end(0)
-    a4b.halt()
-    k4b_imem = _place_imem('v10_dgn_affine:', tuple(a4b.code))
-
+    # The balanced tiler produces at most two distinct vector counts.
+    passes = {n: (final_pass(False, n), final_pass(True, n)) for n in sorted({n for _, n in tiles})}
     zero_ddr = int(storage.place(bytes(rb)))
     n_tot = float(n_pix * cpg)
     neg_inv_n_bits = struct.unpack('<I', struct.pack('<f', -1.0 / n_tot))[0]
@@ -4439,12 +4523,13 @@ def _lower_direct_nhwc_groupnorm(
     def _emit_fp32_vert_sum_tile(
         src_addr: int, dst_addr: int, prev_addr: int, cnt: int, is_first: bool, label: str,
     ) -> int:
-        if c_ch == 8 and is_first and cnt >= 8 and (cnt % 8 == 0) and k1_r8_imem is not None:
-            ld_k1r = _emit_op20(k1_r8_imem, f'k1r8_{label}')
+        if is_first and cnt % batch == 0 and (sum_batch or k1_r8_imem):
+            info = sum_batch or k1_r8_imem
+            ld_k1r = _emit_op20(info, f'k1r8_{label}')
             cmds.append(make_op21_command(
                 f'{tag}.{label}.sum_r8', x_group=grp, start_pc=0,
-                imem_words=k1_r8_imem[1], kernel_hash32=k1_r8_imem[2],
-                rows=cnt // 8, cols=64,
+                imem_words=info[1], kernel_hash32=info[2],
+                rows=cnt // batch, cols=64,
                 reads=(Span(grp, src_addr, src_addr + cnt * rb),),
                 writes=(Span(grp, dst_addr, dst_addr + cnt * rb),),
                 in_row_stride_bytes=256, out_row_stride_bytes=256,
@@ -4597,7 +4682,7 @@ def _lower_direct_nhwc_groupnorm(
             ))
             vsum_addr = s_out
             break
-        if use_r8_p2 and step_i == 0 and cnt >= 8 and (cnt % 8 == 0) and k1_r8_imem is not None:
+        if batch_variance and step_i == 0:
             ld_k3 = _emit_op20(k3_imem, f'k3_p2_{step_i}')
             cmds.append(make_op21_command(
                 f'{tag}.p2t{t_idx}.sq', x_group=grp, start_pc=0,
@@ -4611,7 +4696,7 @@ def _lower_direct_nhwc_groupnorm(
                 after=(ld_k3,),
             ))
             vsum_addr = _emit_fp32_vert_sum_tile(
-                s_out, s_tmp_c8, s_zero, cnt, True, f'p2t{t_idx}',
+                s_out, sum_scratch, s_zero, cnt, True, f'p2t{t_idx}',
             )
         else:
             prev_addr = s_zero if step_i == 0 else s_psum
@@ -4643,6 +4728,7 @@ def _lower_direct_nhwc_groupnorm(
         if resident_tile != t_idx:
             _load_tile_x(t_idx, f'p3t{t_idx}')
             resident_tile = t_idx
+        k4a_imem, k4b_imem = passes[cnt]
         ld_k4a = _emit_op20(k4a_imem, f'k4a_p3_{step_i}')
         cmds.append(make_op21_command(
             f'{tag}.p3t{t_idx}.norm', x_group=grp, start_pc=0,
@@ -5191,6 +5277,9 @@ def lower_v8_window_conv2d(
         max_tile_oh -= 1
     if overlap and oh >= 2:
         tile_oh = min(max_tile_oh, (oh + 1) // 2)
+        # Alternate banks often enough to hide the next long window load.
+        if ci_phys >= 16 and k_raw >= 128 and ow >= 16 and sh == sw == 1:
+            tile_oh = min(tile_oh, 4)
     else:
         tile_oh = max_tile_oh
     # Prefer tile_oh yielding tile_rows % 8 == 0 to avoid wasted PE rows & zero-fill!
@@ -5324,7 +5413,7 @@ def lower_v8_window_conv2d(
     )
 
 
-_ROW_REDUCTIONS = ('log_softmax', 'row_sum')
+_ROW_REDUCTIONS = ('log_softmax', 'row_sum', 'row_max')
 UNARY_MATH_MODES = ('abs', 'sqrt', 'square', 'reciprocal', 'erf', 'log', 'tanh', *_ROW_REDUCTIONS)
 
 
@@ -5344,8 +5433,9 @@ class VpuUnaryOp:
 
 def unary_math(x, mode):
     import math
-    if mode == 'row_sum':
-        return np.broadcast_to(x.sum(axis=-1, keepdims=True), x.shape).copy()
+    if mode in ('row_sum', 'row_max'):
+        reduce = np.sum if mode == 'row_sum' else np.max
+        return np.broadcast_to(reduce(x, axis=-1, keepdims=True), x.shape).copy()
     if mode == 'log_softmax':
         shifted = x - x.max(axis=-1, keepdims=True)
         return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
@@ -5525,14 +5615,19 @@ def build_v10_vstream_unary_imem(
         a.loop_begin(0, 1)
         a.vchain_run(agu_dst=3, src0=0, src2=2)
         a.loop_end(0)
-    elif mode == 'row_sum':
+    elif mode in ('row_sum', 'row_max'):
+        maximum = mode == 'row_max'
         # Broadcast the scalar into the row. Subsequent column-scalar ops read lane zero.
         a.smovi(2, 0.)
         a.loop_begin(0, 1)
-        a.vred_clr(True, False)
-        a.vchain_cfg(s0_src=s0_in, tap_red=VCHAIN_RED_SUM, tap_rb=VCHAIN_RB_AFTER_A)
+        a.vred_clr(not maximum, maximum)
+        a.vchain_cfg(s0_src=s0_in, tap_red=VCHAIN_RED_MAX if maximum else VCHAIN_RED_SUM,
+                     tap_rb=VCHAIN_RB_AFTER_A)
         a.vchain_run(agu_dst=3, src0=0)
-        a.vred_get_sum(3)
+        if maximum:
+            a.vred_get_max(3)
+        else:
+            a.vred_get_sum(3)
         a.vchain_cfg(stage_a=VCHAIN_A_MUL, stage_b=VCHAIN_B_ADD_S2, s0_src=VCHAIN_S0_RB,
                      s1_src=VCHAIN_S1_SRF, s2_src=VCHAIN_S2_SRF, sink_vst=vst_out)
         a.vchain_run(agu_dst=3, src0=0, src1=2, src2=3)

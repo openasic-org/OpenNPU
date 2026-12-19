@@ -1,0 +1,22 @@
+{
+  "model": "visage_image_b13_140m",
+  "passed": true,
+  "backend": "zcu102",
+  "mock": false,
+  "silicon_qualified": true,
+  "clock_mhz": 139.986007,
+  "bitstream_sha256": "09096be36c10609753163b61666f8b7bc81cadc5b293ece2e9da381edf6a51d0",
+  "total_cycles": 357657064,
+  "estimated_ms_at_clock_mhz": 2554.949,
+  "elapsed_wall_s": 112.295,
+  "dispatches": 107,
+  "power_enabled": true,
+  "power_qualified": true,
+  "power_rail_count": 18,
+  "avg_power_w": 5.357,
+  "total_energy_mj": 22242.969,
+  "psnr_db": 58.93,
+  "fp32_cosine": 0.999998,
+  "wall_speedup_vs_v1_0_0": 1.925,
+  "energy_delta_pct_vs_v1_0_0": -36.3
+}

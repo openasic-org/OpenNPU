@@ -7,9 +7,12 @@ PYTHON="${PYTHON:-python3}"
 export PYTHON
 OWNER="${OPENNPU_DEVICE_OWNER:-}"
 FW_DIR=/lib/firmware
-FW_NAME=opennpu-zcu102-140m.bit.bin
-BIT="${OPENNPU_BITSTREAM:-$HERE/../bitstream/$FW_NAME}"
-DTSI="$HERE/../dts/opennpu-zcu102-6port.dtsi"
+FREQ_PROFILE="${OPENNPU_FREQ_PROFILE:-140}"
+EXPECTED_BIT_SHA256="${OPENNPU_EXPECTED_BIT_SHA256:-}"
+FW_NAME=""
+BIT="${OPENNPU_BITSTREAM:-}"
+DTSI=""
+CUSTOM_DTSI=0
 STATE="${OPENNPU_STATE_DIR:-/run/opennpu}"
 export OPENNPU_STATE_DIR="$STATE"
 CHECK_BOARD=0
@@ -21,12 +24,51 @@ while (($#)); do
         --dry-run) EXECUTE=0; shift ;;
         --execute) EXECUTE=1; shift ;;
         --allow-known-static-pl) ALLOW_KNOWN_STATIC_PL=1; shift ;;
+        --freq-profile|--profile) (($# >= 2)) || { echo "$1 needs 125|140|150|160|166|170 (or 140m..170m)" >&2; exit 2; }; FREQ_PROFILE="$2"; shift 2 ;;
+        --expected-bit-sha256|--sha256) (($# >= 2)) || { echo "$1 needs a 64-hex SHA-256" >&2; exit 2; }; EXPECTED_BIT_SHA256="$2"; shift 2 ;;
         --bitstream) (($# >= 2)) || exit 2; BIT="$2"; shift 2 ;;
+        --dtsi) (($# >= 2)) || exit 2; DTSI="$2"; CUSTOM_DTSI=1; shift 2 ;;
         --owner) (($# >= 2)) || { echo "--owner needs a login name" >&2; exit 2; }; OWNER="$2"; shift 2 ;;
-        --help|-h) echo "Usage: board_up.sh --dry-run [--check-board] | --execute --owner LOGIN [--allow-known-static-pl] [--bitstream FILE]"; exit 0 ;;
+        --help|-h) echo "Usage: board_up.sh --dry-run [--check-board] | --execute --owner LOGIN [--profile 125m|140m|150m|160m|166m|170m] [--freq-profile 125|140|150|160|166|170] [--sha256|--expected-bit-sha256 SHA256] [--allow-known-static-pl] [--bitstream FILE] [--dtsi FILE]"; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+FREQ_PROFILE="${FREQ_PROFILE%[mM]}"
+case "$FREQ_PROFILE" in
+    125|140|150|160|166|170) ;;
+    *) echo "Unsupported --profile/--freq-profile '$FREQ_PROFILE' (expected 125|140|150|160|166|170 or 125m..170m)" >&2; exit 2 ;;
+esac
+FW_NAME="opennpu-zcu102-${FREQ_PROFILE}m.bit.bin"
+if [[ -z "$BIT" ]]; then
+    BIT="$HERE/../bitstream/$FW_NAME"
+fi
+BASE_DTSI="$HERE/../dts/opennpu-zcu102-6port.dtsi"
+TMP_DTSI_DIR=""
+cleanup_tmp_dtsi() {
+    if [[ -n "$TMP_DTSI_DIR" && -d "$TMP_DTSI_DIR" ]]; then
+        rm -rf "$TMP_DTSI_DIR"
+    fi
+}
+if (( ! CUSTOM_DTSI )); then
+    if [[ "$FREQ_PROFILE" == 140 ]]; then
+        DTSI="$BASE_DTSI"
+    else
+        TMP_DTSI_DIR="$(mktemp -d "${TMPDIR:-/tmp}/opennpu-dtsi.XXXXXX")"
+        trap cleanup_tmp_dtsi EXIT
+        DTSI="$TMP_DTSI_DIR/opennpu-zcu102-6port-${FREQ_PROFILE}m.dtsi"
+        "$PYTHON" -B - "$BASE_DTSI" "$DTSI" "$FW_NAME" <<'PY'
+from pathlib import Path
+import sys
+src, dst, fw = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+text = src.read_text(encoding='utf-8')
+old = 'firmware-name = "opennpu-zcu102-140m.bit.bin";'
+new = f'firmware-name = "{fw}";'
+if text.count(old) != 1:
+    raise SystemExit('Unexpected base DTSI firmware-name template')
+dst.write_text(text.replace(old, new, 1), encoding='utf-8')
+PY
+    fi
+fi
 # Both modes check the actual shipped helpers before touching board state.
 # Python sources need read permission only. Shell entry points must be executable.
 unset PYTHONOPTIMIZE
@@ -49,12 +91,15 @@ done
 for name in Makefile opennpu_mem.c opennpu_mem_uapi.h; do
     require_source "$DRIVER/$name"
 done
-assets=(--firmware-name "$FW_NAME" --dtsi "$DTSI")
+assets=(--firmware-name "$FW_NAME" --freq-profile "$FREQ_PROFILE" --dtsi "$DTSI")
+if [[ -n "$EXPECTED_BIT_SHA256" ]]; then
+    assets+=(--expected-bit-sha256 "$EXPECTED_BIT_SHA256")
+fi
 "$PYTHON" -B "$HERE/deployment_record.py" --check-assets --bit-bin "$BIT" "${assets[@]}"
 preflight_args=(--phase pre-overlay --backend opennpu_mem --ports 6 --uio auto --expected-firmware "$FW_NAME")
 if (( ALLOW_KNOWN_STATIC_PL )); then preflight_args+=(--allow-known-static-pl); fi
 if (( ! EXECUTE )); then
-    echo "Verified the pinned bitstream, DTSI and runtime helpers."
+    echo "Verified the pinned ${FREQ_PROFILE} MHz bitstream, DTSI and runtime helpers."
     if (( CHECK_BOARD )); then "$HERE/preflight.sh" "${preflight_args[@]}"; fi
     echo "Would load opennpu_mem and the six-port overlay, run post-overlay checks and delegate the two verified devices."
     exit 0
@@ -109,10 +154,20 @@ if grep -q "^opennpu_mem " /proc/modules; then
     exit 1
 fi
 dtbo="$STATE/opennpu.dtbo"
+if (( ! CUSTOM_DTSI )) && [[ "$FREQ_PROFILE" != 140 ]]; then
+    cp "$DTSI" "$STATE/opennpu-zcu102-6port-${FREQ_PROFILE}m.dtsi"
+    DTSI="$STATE/opennpu-zcu102-6port-${FREQ_PROFILE}m.dtsi"
+    chmod 0644 "$DTSI"
+    assets=(--firmware-name "$FW_NAME" --freq-profile "$FREQ_PROFILE" --dtsi "$DTSI")
+    if [[ -n "$EXPECTED_BIT_SHA256" ]]; then
+        assets+=(--expected-bit-sha256 "$EXPECTED_BIT_SHA256")
+    fi
+fi
 dtc -@ -I dts -O dtb -o "$dtbo" "$DTSI"
 partial_setup() {
     local rc=$?
     trap - EXIT
+    cleanup_tmp_dtsi
     echo "PARTIAL SETUP (exit 3, command status $rc). Stop launches and preserve $STATE and the console log." >&2
     if [[ -f "$STATE/deployment_record.json" ]]; then
         echo "After confirming ownership and idle DMA, use board_down.sh --execute in the same root environment." >&2
@@ -125,6 +180,8 @@ partial_setup() {
 trap partial_setup EXIT
 insmod "$STATE/module-build/opennpu_mem.ko"
 install -m 0644 "$BIT" "$FW_DIR/$FW_NAME"
+# Verify the EXACT installed /lib/firmware bytes BEFORE applying ConfigFS dtbo (closes TOCTOU gap).
+"$PYTHON" -B "$HERE/deployment_record.py" --check-assets --bit-bin "$FW_DIR/$FW_NAME" "${assets[@]}"
 mkdir "$overlay"
 cat "$dtbo" > "$overlay/dtbo"
 ready=0
@@ -136,7 +193,7 @@ done
 "$PYTHON" -B "$HERE/deployment_record.py" "${assets[@]}" --bit-bin "$FW_DIR/$FW_NAME" --module-loaded-by-us --firmware-copied-by-us
 [[ -s "$STATE/deployment_record.json" ]] || { echo "Ownership record missing." >&2; exit 1; }
 # Always use the exact UIO identity certified by post-overlay preflight.
-"$HERE/preflight.sh" --phase post-overlay --json-out "$STATE/post-overlay.json"
+"$HERE/preflight.sh" --phase post-overlay --expected-firmware "$FW_NAME" --json-out "$STATE/post-overlay.json"
 uio="$("$PYTHON" -B -c 'import json,sys; print(json.load(open(sys.argv[1]))["selected_uio"])' "$STATE/post-overlay.json")"
 [[ "$uio" =~ ^/dev/uio([4-9]|[1-9][0-9]+)$ ]] || { echo "Refusing reserved UIO index" >&2; exit 1; }
 "$PYTHON" -B "$HERE/board_permissions.py" record --out "$STATE/device_permissions.json" "$uio" /dev/opennpu_mem
@@ -149,4 +206,5 @@ chmod 0600 "$STATE/hw.lock"
 chown "root:$OWNER_GROUP" "$STATE/markers"
 chmod 0770 "$STATE/markers"
 trap - EXIT
-echo "OpenNPU ZCU102 ready without a reboot."
+cleanup_tmp_dtsi
+echo "OpenNPU ZCU102 (${FREQ_PROFILE} MHz) ready without a reboot."

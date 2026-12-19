@@ -57,7 +57,8 @@ def parser():
     run.add_argument("--backend", choices=["zcu102", "mock"], default="mock")
     run.add_argument("--runner-bin", type=Path, help="override the chain executable")
     run.add_argument("--max-resident-mb", type=int, default=1800)
-    run.add_argument("--freq-mhz", type=float, help="unverified override for the shell clock")
+    run.add_argument("--freq-mhz", type=float,
+                     help="shell clock MHz (on zcu102 auto-detected from /run/opennpu/deployment_record.json; conflicts > 0.5 MHz are rejected)")
     run.add_argument("--steps", type=int, default=20)
     run.add_argument("--ports", type=int, choices=[PORT_COUNT], default=PORT_COUNT)
     run.add_argument("--uio", default="auto")

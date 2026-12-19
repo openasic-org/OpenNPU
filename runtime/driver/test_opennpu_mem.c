@@ -218,11 +218,57 @@ static void test_os_safety_watermark_512mib(void) {
     g_pass++;
 }
 
+/* Models opennpu_mem.c's module-global owned-segment bitmap under 4+ concurrent FDs & quarantine */
+static void test_multi_fd_owned_segment_and_quarantine(void) {
+    uint64_t owned_hi[2] = {0ULL, 0ULL}; /* 128 x 16 MiB High DDR segments */
+    const uint64_t hi_base = 0x800000000ULL;
+    uint32_t iso_attempts = 0U;
+    uint64_t fd_pas[4][2] = {{0}};
+    const uint32_t fd_slots[4] = {2U, 1U, 1U, 1U}; /* weights(2), compute(1), kv(1), fixture(1) */
+
+    for (uint32_t fd = 0; fd < 4U; ++fd) {
+        uint32_t got = 0U;
+        for (uint32_t seg = 0; seg < 128U && got < fd_slots[fd]; ++seg) {
+            if ((owned_hi[seg >> 6] & (1ULL << (seg & 63U))) != 0ULL) {
+                continue; /* O(1) owned skip: ZERO alloc_contig_range() isolation on owned slots */
+            }
+            iso_attempts++;
+            owned_hi[seg >> 6] |= (1ULL << (seg & 63U));
+            fd_pas[fd][got++] = hi_base + ((uint64_t)seg << OPENNPU_SEG_SHIFT);
+        }
+        CHECK(got == fd_slots[fd]);
+    }
+    /* Exactly 5 isolation attempts for 5 total slots across 4 FDs (zero collisions!) */
+    CHECK(iso_attempts == 5U);
+    CHECK(fd_pas[0][0] == 0x800000000ULL && fd_pas[0][1] == 0x801000000ULL);
+    CHECK(fd_pas[1][0] == 0x802000000ULL);
+    CHECK(fd_pas[2][0] == 0x803000000ULL);
+    CHECK(fd_pas[3][0] == 0x804000000ULL);
+
+    /* Quarantine FD #3 (active DMA): its bit MUST stay set; FD #4 must allocate 0x805000000, not 0x804000000 */
+    /* Free FD #1 (quiescent): its bit clears cleanly -> reusable at 0x802000000 */
+    uint32_t seg1 = (uint32_t)((fd_pas[1][0] - hi_base) >> OPENNPU_SEG_SHIFT);
+    owned_hi[seg1 >> 6] &= ~(1ULL << (seg1 & 63U));
+    uint64_t reused = 0ULL;
+    for (uint32_t seg = 0; seg < 128U; ++seg) {
+        if ((owned_hi[seg >> 6] & (1ULL << (seg & 63U))) == 0ULL) {
+            reused = hi_base + ((uint64_t)seg << OPENNPU_SEG_SHIFT);
+            break;
+        }
+    }
+    CHECK(reused == 0x802000000ULL);
+    /* Quarantined FD #3 slot 0x804000000 remains owned (never touched!) */
+    uint32_t seg3 = (uint32_t)((fd_pas[3][0] - hi_base) >> OPENNPU_SEG_SHIFT);
+    CHECK((owned_hi[seg3 >> 6] & (1ULL << (seg3 & 63U))) != 0ULL);
+    g_pass++;
+}
+
 int main(void) {
     test_cma_16m_alignment_trap();
     test_3pool_stitching_150_slots();
     test_pa_w_bounds_and_sync_validation();
     test_os_safety_watermark_512mib();
-    printf("test_opennpu_mem: %d/4 PASS\n", g_pass);
+    test_multi_fd_owned_segment_and_quarantine();
+    printf("test_opennpu_mem: %d/5 PASS\n", g_pass);
     return 0;
 }

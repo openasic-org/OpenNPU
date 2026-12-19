@@ -42,6 +42,11 @@ def persist(path, payload):
             tmp.unlink(missing_ok=True)
 
 
+def _bilinear_resample(image_mod):
+    resampling = getattr(image_mod, "Resampling", None)
+    return resampling.BILINEAR if resampling is not None else image_mod.BILINEAR
+
+
 def preprocess_image(path, size=224, resize=256, mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)):
     """Return an RGB float32 [1,3,S,S] center crop, with EXIF rotation applied."""
     from PIL import Image, ImageOps
@@ -54,7 +59,7 @@ def preprocess_image(path, size=224, resize=256, mean=(0.485, 0.456, 0.406), std
         w, h = image.size
         extent = min(w, h) * size / resize
         box = ((w - extent) / 2, (h - extent) / 2, (w + extent) / 2, (h + extent) / 2)
-        image = image.resize((size, size), Image.Resampling.BILINEAR, box=box)
+        image = image.resize((size, size), _bilinear_resample(Image), box=box)
         x = np.asarray(image, dtype=np.float32) / 255
     x = (x - np.asarray(mean, np.float32)) / np.asarray(std, np.float32)
     return np.ascontiguousarray(x.transpose(2, 0, 1)[None])

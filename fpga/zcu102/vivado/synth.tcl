@@ -18,8 +18,8 @@ set threads       [dict get $opennpu_board threads]
 if {$stop_after ni {bd synth place route}} {
     error "stop_after must be bd, synth, place, or route; got $stop_after"
 }
-if {$shell_profile ni {166 175 150 140 125}} {
-    error "shell_profile must be 166, 175, 150, 140, or 125; got $shell_profile"
+if {$shell_profile ni {166 175 160 150 140 125}} {
+    error "shell_profile must be 166, 175, 160, 150, 140, or 125; got $shell_profile"
 }
 
 set_param general.maxThreads $threads
@@ -133,14 +133,16 @@ if {![string is double -strict $ref_hz_raw] || $ref_hz_raw < 99000000.0 || $ref_
 set reference_hz [expr {int(round($ref_hz_raw))}]
 
 # Exact integer MMCM output frequencies from actual PS reference_hz (UltraScale+ -2 VCO range 800..1600 MHz)
+set mmcm_divclk 1
 switch -- $shell_profile {
     166 { set mmcm_mult "10.000"; set mmcm_div "3.000"; set num 5.0;  set den 3.0 }
     175 { set mmcm_mult "14.000"; set mmcm_div "4.000"; set num 7.0;  set den 4.0 }
+    160 { set mmcm_divclk 5; set mmcm_mult "64.000"; set mmcm_div "4.000"; set num 8.0; set den 5.0 }
     150 { set mmcm_mult "12.000"; set mmcm_div "4.000"; set num 3.0;  set den 2.0 }
     140 { set mmcm_mult "14.000"; set mmcm_div "5.000"; set num 7.0;  set den 5.0 }
     125 { set mmcm_mult "10.000"; set mmcm_div "4.000"; set num 5.0;  set den 4.0 }
 }
-set vco_mhz   [expr {($reference_hz / 1.0e6) * double($mmcm_mult)}]
+set vco_mhz   [expr {($reference_hz / 1.0e6) * double($mmcm_mult) / double($mmcm_divclk)}]
 if {$vco_mhz < 800.0 || $vco_mhz > 1600.0} {
     error "MMCM VCO out of UltraScale+ -2 legal range 800..1600 MHz: $vco_mhz MHz"
 }
@@ -223,13 +225,21 @@ foreach bus_name {S_AXI M_AXI M_AXI_HP1 M_AXI_HP2 M_AXI_HP3 M_AXI_HPC0 M_AXI_HPC
 
 # Stamp and add shared 1:2 MMCM+BUFGCE_DIV clock generator
 set f [open [dict get $opennpu_board shared_clock_rtl] r]; set clk_src [read $f]; close $f
-set clk_edits [list \
-    {reference_clk, FREQ_HZ 100000000} "reference_clk, FREQ_HZ $reference_hz" \
-    {shell_clk, FREQ_HZ 166650000}     "shell_clk, FREQ_HZ $shell_hz" \
-    {matrix_clk, FREQ_HZ 333300000}    "matrix_clk, FREQ_HZ $matrix_hz" \
-    {CLKIN1_PERIOD(10.000)}            [format {CLKIN1_PERIOD(%.6f)} [expr {1.0e9 / $reference_hz}]] \
-    {CLKFBOUT_MULT_F(10.000)}          "CLKFBOUT_MULT_F(${mmcm_mult})" \
-    {CLKOUT0_DIVIDE_F(3.000)}          "CLKOUT0_DIVIDE_F(${mmcm_div})"]
+if {$shell_profile eq "160"} {
+    set clk_edits [list \
+        {reference_clk, FREQ_HZ 99990005}  "reference_clk, FREQ_HZ $reference_hz" \
+        {shell_clk, FREQ_HZ 159984008}     "shell_clk, FREQ_HZ $shell_hz" \
+        {matrix_clk, FREQ_HZ 319968016}    "matrix_clk, FREQ_HZ $matrix_hz" \
+        {CLKIN1_PERIOD(10.001000)}         [format {CLKIN1_PERIOD(%.6f)} [expr {1.0e9 / $reference_hz}]]]
+} else {
+    set clk_edits [list \
+        {reference_clk, FREQ_HZ 100000000} "reference_clk, FREQ_HZ $reference_hz" \
+        {shell_clk, FREQ_HZ 166650000}     "shell_clk, FREQ_HZ $shell_hz" \
+        {matrix_clk, FREQ_HZ 333300000}    "matrix_clk, FREQ_HZ $matrix_hz" \
+        {CLKIN1_PERIOD(10.000)}            [format {CLKIN1_PERIOD(%.6f)} [expr {1.0e9 / $reference_hz}]] \
+        {CLKFBOUT_MULT_F(10.000)}          "CLKFBOUT_MULT_F(${mmcm_mult})" \
+        {CLKOUT0_DIVIDE_F(3.000)}          "CLKOUT0_DIVIDE_F(${mmcm_div})"]
+}
 set clk_file [file join $out opennpu_clocks_stamped.v]
 set f [open $clk_file w]; puts -nonewline $f [string map $clk_edits $clk_src]; close $f
 add_files -norecurse $clk_file

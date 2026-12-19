@@ -22,12 +22,86 @@ FIRMWARE = 'opennpu-zcu102-140m.bit.bin'
 SHA256 = '09096be36c10609753163b61666f8b7bc81cadc5b293ece2e9da381edf6a51d0'
 SIZE = 26510780
 SCHEMA = 'opennpu.deployment.v1'
+DEFAULT_FREQ_PROFILE = 140
+MAX_BITSTREAM_BYTES = 64 * 1024 * 1024
+BITSTREAM_SYNC_WORD = bytes.fromhex('665599aa')
+CLOCK_PROFILES = {
+    125: 124.988,
+    140: 139.986,
+    150: 149.985,
+    160: 159.984,
+    166: 166.650,
+    170: 169.983,
+}
+PINNED_FIRMWARE = {
+    140: dict(firmware=FIRMWARE, sha256=SHA256, bytes=SIZE),
+}
+FIRMWARE_RE = re.compile(r'^opennpu-zcu102-(125|140|150|160|166|170)m\.bit\.bin$')
+DTSI_RE = re.compile(
+    r'^(?:opennpu-zcu102-6port(?:-(125|140|150|160|166|170)m)?|pl-amba-40bit-6port-(125|140|150|160|166|170)m-nofclk)\.dtsi$'
+)
 
 
-def verify_assets(bit: Path, dtsi: Path) -> None:
-    if bit.name != FIRMWARE or bit.stat().st_size != SIZE or sha(bit) != SHA256:
-        raise ValueError('Expected the pinned OpenNPU 140 MHz ZCU102 firmware')
-    if dtsi.name != 'opennpu-zcu102-6port.dtsi' or not dtsi.is_file() or dtsi.is_symlink():
+def is_sha256_hex(value: str | None) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch(r'[0-9a-f]{64}', value)) and len(set(value)) > 1
+
+
+def firmware_for_profile(profile: int) -> str:
+    if profile not in CLOCK_PROFILES:
+        raise ValueError(f'Unsupported frequency profile {profile!r} (expected one of {sorted(CLOCK_PROFILES)})')
+    return f'opennpu-zcu102-{profile}m.bit.bin'
+
+
+def parse_firmware_profile(name: str) -> int:
+    m = FIRMWARE_RE.fullmatch(name)
+    if not m:
+        raise ValueError(f'Unsupported ZCU102 firmware name: {name!r}')
+    return int(m.group(1))
+
+
+def resolve_profile(firmware_name: str, freq_profile: int | None = None) -> tuple[int, str, float]:
+    inferred = parse_firmware_profile(firmware_name)
+    if freq_profile is not None:
+        if freq_profile not in CLOCK_PROFILES or freq_profile != inferred:
+            raise ValueError(f'Frequency profile {freq_profile} disagrees with firmware {firmware_name!r}')
+    return inferred, firmware_for_profile(inferred), CLOCK_PROFILES[inferred]
+
+
+def verify_assets(
+    bit: Path,
+    dtsi: Path,
+    *,
+    firmware_name: str | None = None,
+    freq_profile: int | None = None,
+    expected_bit_sha256: str | None = None,
+) -> tuple[int, str, float, str]:
+    fw_name = firmware_name or bit.name
+    profile, expected_fw, board_mhz = resolve_profile(fw_name, freq_profile)
+    if bit.name != expected_fw or bit.is_symlink() or not bit.is_file():
+        raise ValueError(f'Expected regular OpenNPU {profile} MHz ZCU102 firmware ({expected_fw})')
+    bit_size = bit.stat().st_size
+    if bit_size <= 0 or bit_size > MAX_BITSTREAM_BYTES:
+        raise ValueError(f'Invalid ZCU102 bitstream size ({bit_size} bytes)')
+    with bit.open('rb') as src:
+        head = src.read(256)
+    if BITSTREAM_SYNC_WORD not in head:
+        raise ValueError(f'Missing Xilinx UltraScale+ bitstream sync word (665599aa) in {bit.name}')
+    bit_hash = sha(bit)
+    norm_exp = expected_bit_sha256.lower() if isinstance(expected_bit_sha256, str) and expected_bit_sha256 else None
+    if norm_exp is not None and not is_sha256_hex(norm_exp):
+        raise ValueError(f'Invalid --expected-bit-sha256: {expected_bit_sha256!r}')
+    pinned = PINNED_FIRMWARE.get(profile)
+    if pinned is not None:
+        if bit_size != pinned['bytes'] or bit_hash != pinned['sha256']:
+            raise ValueError(f'Expected the pinned OpenNPU {profile} MHz ZCU102 firmware')
+        if norm_exp is not None and norm_exp != pinned['sha256']:
+            raise ValueError(f'--expected-bit-sha256 conflicts with pinned {profile} MHz release firmware')
+    else:
+        if norm_exp is None:
+            raise ValueError(f'Profile {profile} MHz requires explicit --expected-bit-sha256')
+        if bit_hash != norm_exp:
+            raise ValueError(f'Bitstream SHA-256 mismatch for {profile} MHz ({bit_hash} != {norm_exp})')
+    if not DTSI_RE.fullmatch(dtsi.name) or not dtsi.is_file() or dtsi.is_symlink():
         raise ValueError('Expected the OpenNPU six-port overlay source')
     source = re.sub(r'/\*.*?\*/|//[^\n]*', '', dtsi.read_text(), flags=re.S)
 
@@ -37,7 +111,7 @@ def verify_assets(bit: Path, dtsi: Path) -> None:
             raise ValueError(f'Expected one {name} property')
         return [int(v, 0) for v in re.split(r'[\s,<>]+', values[0]) if v]
 
-    if (re.findall(r'firmware-name\s*=\s*"([^"]+)"', source) != [FIRMWARE]
+    if (re.findall(r'firmware-name\s*=\s*"([^"]+)"', source) != [expected_fw]
             or re.search(r'\b(?:fclk0|clocking0|iommus)\b', source)
             or cells('dma-ranges') != [0, 0, 0, 0, 0x100, 0]
             or cells('reg') != [0, 0xa0000000, 0, 0x1000]
@@ -47,6 +121,7 @@ def verify_assets(bit: Path, dtsi: Path) -> None:
             or not re.search(r'compatible\s*=\s*"generic-uio"', source)
             or not re.search(r'(?:opennpu|n1pb)@a0000000\s*\{', source)):
         raise ValueError('Invalid six-port ZCU102 overlay contract')
+    return profile, expected_fw, board_mhz, bit_hash
 
 
 def default_state_dir() -> Path:
@@ -88,12 +163,17 @@ def verify_deployment(args: argparse.Namespace, synthetic: bool) -> dict:
         return Path(os.environ[key] if synthetic else native)
 
     fw = args.firmware_name
-    if args.overlay_name != 'opennpu' or fw != FIRMWARE:
-        raise ValueError('Unexpected overlay or firmware name')
-    verify_assets(args.bit_bin, args.dtsi)
-    bit_hash = SHA256
+    if args.overlay_name != 'opennpu':
+        raise ValueError('Unexpected overlay name')
+    profile, expected_fw, board_mhz, bit_hash = verify_assets(
+        args.bit_bin,
+        args.dtsi,
+        firmware_name=fw,
+        freq_profile=args.freq_profile,
+        expected_bit_sha256=args.expected_bit_sha256,
+    )
     dtsi_hash = sha(args.dtsi)
-    if sha(root('FIRMWARE_DIR', '/lib/firmware') / fw) != bit_hash:
+    if sha(root('FIRMWARE_DIR', '/lib/firmware') / expected_fw) != bit_hash:
         raise ValueError('Installed firmware content differs')
     cfg = root('CONFIGFS_ROOT', '/sys/kernel/config')
     status = cfg / 'device-tree' / 'overlays' / args.overlay_name / 'status'
@@ -107,12 +187,18 @@ def verify_deployment(args: argparse.Namespace, synthetic: bool) -> dict:
         schema=SCHEMA,
         deployed_by_opennpu=True,
         overlay_name=args.overlay_name,
-        firmware_name=fw, bit_bin_sha256=bit_hash, dtsi_sha256=dtsi_hash,
-        dtsi_name=args.dtsi.name, firmware_installed_by_deployment=args.firmware_copied_by_us,
+        firmware_name=expected_fw,
+        shell_profile_mhz=profile,
+        board_mhz=board_mhz,
+        bit_bin_sha256=bit_hash,
+        dtsi_sha256=dtsi_hash,
+        dtsi_name=args.dtsi.name,
+        firmware_installed_by_deployment=args.firmware_copied_by_us,
         modules_loaded_by_deployment=['opennpu_mem'],
         module_loaded_by_us=args.module_loaded_by_us,
         firmware_copied_by_us=args.firmware_copied_by_us,
-        boot_id=boot, timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        boot_id=boot,
+        timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         synthetic=synthetic,
     )
 
@@ -157,6 +243,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     ap.add_argument('--overlay-name', default='opennpu')
     ap.add_argument('--firmware-name', required=True)
+    ap.add_argument('--freq-profile', type=int, choices=sorted(CLOCK_PROFILES),
+                    help='Shell frequency profile in MHz (default: inferred from --firmware-name)')
+    ap.add_argument('--expected-bit-sha256', help='Expected 64-hex SHA-256 (required for non-140M profiles)')
     ap.add_argument('--bit-bin', type=Path, required=True)
     ap.add_argument('--dtsi', type=Path, required=True)
     ap.add_argument('--check-assets', action='store_true')
@@ -166,7 +255,13 @@ def main() -> int:
     args = ap.parse_args()
     try:
         if args.check_assets:
-            verify_assets(args.bit_bin, args.dtsi)
+            verify_assets(
+                args.bit_bin,
+                args.dtsi,
+                firmware_name=args.firmware_name,
+                freq_profile=args.freq_profile,
+                expected_bit_sha256=args.expected_bit_sha256,
+            )
         elif args.module_loaded_by_us and args.firmware_copied_by_us:
             print(publish(args))
         else:

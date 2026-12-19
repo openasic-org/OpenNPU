@@ -16,9 +16,9 @@ import json
 import os
 from pathlib import Path
 import platform
-import sys
-
 import subprocess
+import sys
+from typing import Any
 
 from . import contract as hw
 from .runtime import inspect_program, power_summary, stage_power_fields
@@ -140,14 +140,27 @@ def lock_board(stack, report, runner):
         raise ValueError('unresolved DMA quarantine')
     path = state / 'deployment_record.json'
     info = hw.read_json(path)
+    fw_name = info.get('firmware_name')
+    if not isinstance(fw_name, str):
+        raise ValueError('deployment record missing firmware_name')
+    profile = hw.parse_firmware_profile(fw_name)
+    exp_mhz = hw.expected_clock_mhz(profile)
+    exp_bit_sha = record['bitstream_sha256']
+    valid_dtsi_shas = {record['dtsi_sha256']}
+    if profile == hw.DEFAULT_FREQ_PROFILE:
+        valid_dtsi_shas.add(hw.digest(BOARD / 'dts/opennpu-zcu102-6port.dtsi'))
     if (info.get('schema') != 'opennpu.deployment.v1'
             or info.get('deployed_by_opennpu') is not True or info.get('synthetic') is not False
             or info.get('boot_id') != Path('/proc/sys/kernel/random/boot_id').read_text().strip()
             or info.get('overlay_name') != 'opennpu'
-            or info.get('bit_bin_sha256') != hw.SEALED['bitstream_sha256']
-            or info.get('dtsi_sha256') != hw.digest(BOARD / 'dts/opennpu-zcu102-6port.dtsi')):
-        raise ValueError('requires a current 140 MHz deployment')
-    report.update(board_build_sha256=hw.digest(build), deployment_record_sha256=hw.digest(path))
+            or info.get('bit_bin_sha256') != exp_bit_sha
+            or info.get('dtsi_sha256') not in valid_dtsi_shas
+            or record.get('board_mhz') != exp_mhz
+            or (info.get('shell_profile_mhz') is not None and info.get('shell_profile_mhz') != profile)
+            or (info.get('board_mhz') is not None and info.get('board_mhz') != exp_mhz)):
+        raise ValueError(f'requires a current verified {profile} MHz deployment matching the board build')
+    report.update(board_build_sha256=hw.digest(build), deployment_record_sha256=hw.digest(path),
+                  shell_profile_mhz=profile, board_mhz=exp_mhz)
     return lock, state / 'markers/dma_uncertain.json'
 
 

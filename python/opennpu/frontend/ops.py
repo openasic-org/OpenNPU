@@ -57,9 +57,11 @@ selection and the binary verifier can still reject the graph.
 * Static KV heads support `repeat_interleave` on a leading axis and `expand` on
   leading singleton axes. ONNX `Tile` supports the corresponding singleton form.
 * `sqrt`, `rsqrt`, `reciprocal`, `abs`, `erf`, scalar and tensor `div`, and
-  `pow` with exponents 2, 0.5, -0.5 and -1 run on the VPU. Use finite inputs,
+  `pow` with integers 1 through 16, 0.5, -0.5 and -1 run on the VPU. Use finite inputs,
   nonnegative square roots, positive inverse roots and nonzero denominators.
   The erf kernel uses an odd cubic followed by tanh.
+* Leading-axis `flip` and `roll` can share a row permutation when they preserve
+  the trailing feature axis. Packed images support spatial axes.
 * Batch-one `Conv1d` uses NCT input and output. `GlobalAveragePool` and
   `mean(dim=(2,3))` reduce the two spatial dimensions of a batch-one NCHW image.
 

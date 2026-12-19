@@ -17,7 +17,17 @@ import tempfile
 import uuid
 
 from board_permissions import restore
-from deployment_record import FIRMWARE, SHA256, SCHEMA, default_state_dir, lock_file, sha
+from deployment_record import (
+    CLOCK_PROFILES,
+    FIRMWARE,
+    PINNED_FIRMWARE,
+    SCHEMA,
+    default_state_dir,
+    is_sha256_hex,
+    lock_file,
+    parse_firmware_profile,
+    sha,
+)
 
 
 def acquire_and_check(sysfs_root: Path, dev_root: Path) -> int:
@@ -99,10 +109,14 @@ def require_quiescence(proc: Path, sysfs: Path) -> None:
         except FileNotFoundError:
             if process.exists():
                 raise
-    modules = {line.split()[0] for line in (proc / 'modules').read_text().splitlines() if line}
+    mod_lines = [line.split() for line in (proc / 'modules').read_text().splitlines() if line.strip()]
+    modules = {parts[0]: parts for parts in mod_lines}
     if 'opennpu_mem' not in modules:
         raise RuntimeError('owned memory driver missing')
-    if modules.intersection({'u_dma_buf', 'u-dma-buf'}):
+    mem_parts = modules['opennpu_mem']
+    if len(mem_parts) < 3 or not mem_parts[2].isdigit() or int(mem_parts[2]) != 0:
+        raise RuntimeError(f'owned memory driver still in use (refcnt={mem_parts[2] if len(mem_parts) >= 3 else "?"})')
+    if set(modules).intersection({'u_dma_buf', 'u-dma-buf'}):
         owners = [sysfs / 'class/u-dma-buf' / name / 'sync_owner'
                   for name in ('opennpu-dma', 'n1pb-dma')]
         active = [path for path in owners if path.exists()]
@@ -110,7 +124,7 @@ def require_quiescence(proc: Path, sysfs: Path) -> None:
             raise RuntimeError('unknown or active DMA owner')
 
 
-def validate(state: Path, proc: Path, sysfs: Path, cfg: Path, fw: Path, synthetic: bool) -> None:
+def validate(state: Path, proc: Path, sysfs: Path, cfg: Path, fw: Path, synthetic: bool) -> str:
     for parent in (state, state / 'markers'):
         for name in ('dma_uncertain.marker', 'dma_uncertain.json'):
             if os.path.lexists(parent / name):
@@ -120,18 +134,34 @@ def validate(state: Path, proc: Path, sysfs: Path, cfg: Path, fw: Path, syntheti
         raise RuntimeError('missing or unsafe deployment record')
     doc = json.loads(record.read_text())
     boot = str(uuid.UUID((proc / 'sys/kernel/random/boot_id').read_text().strip()))
+    fw_name = doc.get('firmware_name')
+    if not isinstance(fw_name, str):
+        raise RuntimeError('missing firmware_name in deployment record')
+    try:
+        profile = parse_firmware_profile(fw_name)
+    except ValueError as exc:
+        raise RuntimeError(f'unsupported firmware profile in deployment record: {exc}') from exc
+    bit_sha = doc.get('bit_bin_sha256')
+    pinned = PINNED_FIRMWARE.get(profile)
+    prof_field = doc.get('shell_profile_mhz')
+    mhz_field = doc.get('board_mhz')
     if (doc.get('schema') != SCHEMA or doc.get('deployed_by_opennpu') is not True
             or doc.get('boot_id') != boot or doc.get('synthetic') is not synthetic
-            or doc.get('overlay_name') != 'opennpu' or doc.get('firmware_name') != FIRMWARE
+            or doc.get('overlay_name') != 'opennpu'
             or doc.get('firmware_installed_by_deployment') is not True
             or doc.get('modules_loaded_by_deployment') != ['opennpu_mem']
-            or doc.get('bit_bin_sha256') != SHA256 or sha(fw / FIRMWARE) != SHA256):
+            or not is_sha256_hex(bit_sha)
+            or (pinned is not None and bit_sha != pinned['sha256'])
+            or (prof_field is not None and prof_field != profile)
+            or (mhz_field is not None and mhz_field != CLOCK_PROFILES[profile])
+            or sha(fw / fw_name) != bit_sha):
         raise RuntimeError('stale or unowned deployment, or firmware digest mismatch')
     overlays = cfg / 'device-tree/overlays'
     if ([p.name for p in overlays.iterdir() if p.is_dir()] != ['opennpu']
             or (overlays / 'opennpu/status').read_text().strip() != 'applied'):
         raise RuntimeError('unexpected overlay inventory or status')
     require_quiescence(proc, sysfs)
+    return fw_name
 
 
 def teardown(state: Path, proc: Path, sysfs: Path, cfg: Path, fw: Path,
@@ -139,7 +169,7 @@ def teardown(state: Path, proc: Path, sysfs: Path, cfg: Path, fw: Path,
     # The lifecycle and directory locks outlive the UIO mapping. ConfigFS
     # needs all open references to be released before removing the overlay.
     with state_dir_lock(state), lock_file(state / 'hw.lock'):
-        validate(state, proc, sysfs, cfg, fw, False)
+        fw_name = validate(state, proc, sysfs, cfg, fw, False)
         fd = acquire_and_check(sysfs, Path('/dev'))
         try:
             print('1. Verified ownership, quiescence and clean idle CSRs', flush=True)
@@ -153,7 +183,7 @@ def teardown(state: Path, proc: Path, sysfs: Path, cfg: Path, fw: Path,
         print('2. Removed OpenNPU overlay', flush=True)
         subprocess.run(['rmmod', 'opennpu_mem'], check=True)
         print('3. Unloaded OpenNPU memory driver', flush=True)
-        (fw / FIRMWARE).unlink()
+        (fw / fw_name).unlink()
         (state / 'deployment_record.json').unlink()
         permissions.unlink(missing_ok=True)
         print('4. Retired owned firmware and deployment record', flush=True)

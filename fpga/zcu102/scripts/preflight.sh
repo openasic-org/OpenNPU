@@ -7,7 +7,9 @@ set -euo pipefail
 PHASE="pre-overlay"
 BACKEND="opennpu_mem"
 OVERLAY_NAME="opennpu"
+FREQ_PROFILE=""
 EXPECTED_FIRMWARE="opennpu-zcu102-140m.bit.bin"
+EXPECTED_FIRMWARE_SET=0
 DMA_PORTS=6
 UIO_ARG="auto"
 MEM_DEV_ARG=""
@@ -50,7 +52,9 @@ Usage: preflight.sh [options]
   --phase <pre-overlay|pre-remove-zocl|post-overlay>
   --backend <opennpu_mem|udmabuf>
   --overlay-name <name>           (default: opennpu)
-  --expected-firmware <name>      (opennpu-zcu102-140m.bit.bin)
+  --freq-profile <125|140|150|160|166|170>
+  --profile <125m|140m|150m|160m|166m|170m>
+  --expected-firmware <name>      (default: opennpu-zcu102-140m.bit.bin)
   --ports <6>                     (six DMA ports)
   --uio <auto|/dev/uioN>          (default: auto)
   --mem-dev </dev/opennpu_mem>
@@ -70,7 +74,8 @@ while [[ $# -gt 0 ]]; do
         --phase) need_arg "$@"; PHASE="$2"; shift 2 ;;
         --backend) need_arg "$@"; BACKEND="$2"; shift 2 ;;
         --overlay-name) need_arg "$@"; OVERLAY_NAME="$2"; shift 2 ;;
-        --expected-firmware) need_arg "$@"; EXPECTED_FIRMWARE="$2"; shift 2 ;;
+        --freq-profile|--profile) need_arg "$@"; FREQ_PROFILE="$2"; shift 2 ;;
+        --expected-firmware) need_arg "$@"; EXPECTED_FIRMWARE="$2"; EXPECTED_FIRMWARE_SET=1; shift 2 ;;
         --ports) need_arg "$@"; DMA_PORTS="$2"; shift 2 ;;
         --uio) need_arg "$@"; UIO_ARG="$2"; shift 2 ;;
         --mem-dev) need_arg "$@"; MEM_DEV_ARG="$2"; shift 2 ;;
@@ -95,8 +100,21 @@ case "$BACKEND" in
     opennpu_mem|udmabuf) ;;
     *) echo "ERROR: --backend must be opennpu_mem or udmabuf (got '$BACKEND')" >&2; exit 2 ;;
 esac
-if [[ "$DMA_PORTS" != 6 || "$OVERLAY_NAME" != opennpu || "$EXPECTED_FIRMWARE" != opennpu-zcu102-140m.bit.bin ]]; then
-    echo 'ERROR: expected the OpenNPU six-port 140 MHz deployment' >&2
+if [[ -n "$FREQ_PROFILE" ]]; then
+    FREQ_PROFILE="${FREQ_PROFILE%[mM]}"
+    case "$FREQ_PROFILE" in
+        125|140|150|160|166|170) ;;
+        *) echo "ERROR: --freq-profile/--profile must be 125, 140, 150, 160, 166, or 170 (got '$FREQ_PROFILE')" >&2; exit 2 ;;
+    esac
+    PROF_FW="opennpu-zcu102-${FREQ_PROFILE}m.bit.bin"
+    if (( EXPECTED_FIRMWARE_SET )) && [[ "$EXPECTED_FIRMWARE" != "$PROF_FW" ]]; then
+        echo "ERROR: --expected-firmware '$EXPECTED_FIRMWARE' conflicts with --freq-profile $FREQ_PROFILE" >&2
+        exit 2
+    fi
+    EXPECTED_FIRMWARE="$PROF_FW"
+fi
+if [[ "$DMA_PORTS" != 6 || "$OVERLAY_NAME" != opennpu || ! "$EXPECTED_FIRMWARE" =~ ^opennpu-zcu102-(125|140|150|160|166|170)m\.bit\.bin$ ]]; then
+    echo "ERROR: expected an OpenNPU six-port ZCU102 deployment (125/140/150/160/166/170 MHz)" >&2
     exit 2
 fi
 if [[ "$UIO_ARG" != "auto" && ! "$UIO_ARG" =~ ^/dev/uio[0-9]+$ ]]; then

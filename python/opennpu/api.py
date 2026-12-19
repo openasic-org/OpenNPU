@@ -149,6 +149,34 @@ def verify_bundle(bundle, *, strict=False, rtl=None, ref_mode=None, min_cosine=N
     return result
 
 
+def _resolve_clock(backend, freq_mhz):
+    """Resolve shell clock MHz, honoring /run/opennpu/deployment_record.json on live zcu102."""
+    default_mhz = SHELL_HZ / 1e6
+    if backend != "zcu102":
+        if freq_mhz is None:
+            return default_mhz, "opennpu_v1", False
+        return float(freq_mhz), "user_override", True
+    rec_path = Path(os.environ.get("OPENNPU_DEPLOYMENT_RECORD", "/run/opennpu/deployment_record.json"))
+    dep_mhz = None
+    if rec_path.is_file():
+        doc = json.loads(rec_path.read_text(encoding="utf-8"))
+        raw = doc.get("board_mhz")
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw > 0:
+            dep_mhz = float(raw)
+    if dep_mhz is not None:
+        if freq_mhz is None:
+            return dep_mhz, "deployment_record", False
+        if abs(float(freq_mhz) - dep_mhz) > 0.5:
+            raise ValueError(
+                f"--freq-mhz {freq_mhz} conflicts with live deployment record board_mhz={dep_mhz} "
+                f"(delta {abs(float(freq_mhz) - dep_mhz):.3f} MHz > 0.5 MHz)"
+            )
+        return float(freq_mhz), "deployment_record_confirmed", False
+    if freq_mhz is None:
+        return default_mhz, "opennpu_v1", False
+    return float(freq_mhz), "user_override", True
+
+
 def run_bundle(bundle, *, input=None, mode="resident", backend="mock", power=None,
                runner_bin=None, out_dir="opennpu-results", uio="auto", ports=PORT_COUNT,
                max_resident_mb=1800, freq_mhz=None, approved_source=None, steps=20,
@@ -163,11 +191,13 @@ def run_bundle(bundle, *, input=None, mode="resident", backend="mock", power=Non
     doc, pins = _verified(root)
     if ref_mode and ("bindings" not in doc or input or backend == "mock"):
         raise ValueError("reference comparison requires a real custom run with embedded inputs")
+    resolved_mhz, clock_source, clock_override = _resolve_clock(backend, freq_mhz)
     args = SimpleNamespace(bundle=root, input=_path(input), mode=mode, mock=backend == "mock",
                            power=power, runner_bin=_path(runner_bin), out_dir=Path(out_dir),
                            uio=uio, ports=ports, max_resident_mb=max_resident_mb,
-                           clock_override=freq_mhz is not None,
-                           freq_mhz=SHELL_HZ / 1e6 if freq_mhz is None else freq_mhz,
+                           clock_override=clock_override,
+                           clock_source=clock_source,
+                           freq_mhz=resolved_mhz,
                            approved_source=_path(approved_source), steps=steps)
     if doc["model"] == "recipe":
         from .recipes.launch import launch

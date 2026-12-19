@@ -19,6 +19,7 @@ Runtime integrity checks include the following safeguards.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import io
 import json
@@ -345,12 +346,16 @@ def deployment_fields(ex: WholeNetExecutor, clock_mhz: float) -> dict[str, Any]:
     if (identity['stack_manifest_sha256'] != ex.stack_manifest_sha256
             or identity['resident_inc_sha256'] != ex.resident_inc_sha256):
         raise RuntimeError('OpenNPU runtime changed after worker initialization')
+    path = Path(os.environ.get('OPENNPU_FINAL_MANIFEST', BUNDLE_ROOT / contract.FINAL_NAME))
     raw = read_file_bounded(path, MAX_JSON_READ_BYTES)
     doc = load_json_bytes_strict(raw, source_name=path.name)
     expected = (doc.get('pinned_bundle_artifacts') or {}).get('wholenet_integrity_manifest') or {}
     if (expected.get('sha256') != ex.bundle_manifest_sha256
             or sha256_bytes(raw) != identity['deployment_manifest_sha256']):
         raise RuntimeError('ZCU102 deployment manifest differs from the active whole-network bundle')
+    if ex._worker is not None:
+        raise RuntimeError('Live deployment verification must occur before starting the resident worker')
+    identity.update(contract.verify_live_deployment(identity['bitstream_sha256'], clock_mhz))
     return identity
 
 
@@ -620,7 +625,8 @@ def pack_input_for_slot(arr: np.ndarray, logical_shape: list[int], slot: dict[st
         raise ValueError(f'Inconsistent slot extent: rows({rows}) * pitch({pitch}) != bytes({expected_b})')
 
     layout = slot.get('layout')
-    if layout in ('rows', 'nhwc') and len(log_shape) >= 4 and math.prod(log_shape[:-1]) == rows:
+    if ((layout == 'rows' and len(log_shape) >= 3 or layout == 'nhwc' and len(log_shape) == 4)
+            and math.prod(log_shape[:-1]) == rows):
         mat = a.reshape(rows, log_shape[-1])
     elif layout == 'nct' and len(log_shape) == 3 and log_shape[0] == 1 and log_shape[2] == rows:
         mat = a[0].T
@@ -704,7 +710,7 @@ def unpack_output_bytes(raw_bytes: bytes, task: dict[str, Any]) -> np.ndarray:
             raise ValueError(f'Invalid reduced column layout {log_shape} for {phys_shape}')
         out = np.ascontiguousarray(phys[:, 0].reshape(log_shape), dtype=np.float32)
     elif 'output_layout' in task:
-        if (task['output_layout'] != 'rows' or len(log_shape) < 4 or 'spatial_output_shape' in task
+        if (task['output_layout'] != 'rows' or len(log_shape) < 3 or 'spatial_output_shape' in task
                 or math.prod(log_shape[:-1]) != phys_shape[0] or log_shape[-1] > phys_shape[1]):
             raise ValueError(f'Invalid row-major output layout {log_shape} for {phys_shape}')
         out = np.ascontiguousarray(phys[:, :log_shape[-1]].reshape(log_shape), dtype=np.float32)
@@ -917,6 +923,76 @@ def tensor_metrics(got: np.ndarray, ref: np.ndarray) -> dict[str, float]:
     return dict(cosine=round(cos, 6), rel_l2=round(rel_l2, 6), max_abs=round(max_abs, 6), mse=mse)
 
 
+def recover_sticky_diag(
+    chain_bin: Path,
+    smoke_stage_dir: Path,
+    *,
+    expected_task_sha256: str | None = None,
+    uio: str = 'auto',
+    mem_dev: str = '/dev/opennpu_mem',
+    expected_ports: int = 6,
+    mock: bool = False,
+    mock_inject_err_diag: int = 0,
+    mock_inject_done_status: int = 0,
+    lock_file: Path | None = None,
+    quarantine_file: Path | None = None,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """Run ONE verified clean smoke task via `opennpu-chain recover-sticky-diag` to clear
+    sticky FIRST_ERR_DIAG (0x098) after a quiescent task-level CORE_STATUS failure.
+    Refuses recovery if hardware is busy, fatal, MMU-faulted, or quarantined."""
+    stage = Path(smoke_stage_dir)
+    img = stage / 'image.bin'
+    task_json = stage / 'task.json'
+    if not img.is_file() or not task_json.is_file():
+        raise FileNotFoundError(f'Clean smoke stage missing image.bin or task.json: {stage}')
+    with tempfile.TemporaryDirectory(prefix='opennpu_rec_', dir=str(resolve_tmp_root())) as td:
+        out_json = Path(td) / 'recover.json'
+        cmd = [
+            str(chain_bin), 'recover-sticky-diag',
+            '--image', str(img),
+            '--task-json', str(task_json),
+            '--mem-backend', 'opennpu_mem',
+            '--pa-w', '40',
+            '--expected-ports', str(expected_ports),
+            '--uio', uio,
+            '--mem-dev', mem_dev,
+            '--json-out', str(out_json),
+        ]
+        if expected_task_sha256:
+            cmd.extend(['--expected-task-sha256', expected_task_sha256])
+        if mock:
+            cmd.extend(['--mock', '--mock-ports', str(expected_ports)])
+            if mock_inject_err_diag:
+                cmd.extend(['--mock-inject-err-diag', f'0x{mock_inject_err_diag:x}'])
+            if mock_inject_done_status:
+                cmd.extend(['--mock-inject-done-status', f'0x{mock_inject_done_status:x}'])
+        if lock_file is not None:
+            cmd.extend(['--lock-file', str(lock_file)])
+        if quarantine_file is not None:
+            cmd.extend(['--quarantine-file', str(quarantine_file)])
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        if proc.returncode != 0 or not out_json.is_file():
+            raise RuntimeError(
+                f'recover-sticky-diag failed (rc={proc.returncode}): {proc.stderr[-800:]}'
+            )
+        doc = load_json_strict(out_json)
+        if (doc.get('mode') != 'recover-sticky-diag' or doc.get('passed') is not True
+                or doc.get('quiescent') is not True
+                or doc.get('post_diag') != '0x00000000'
+                or doc.get('post_done_status') != '0x00000000'):
+            raise RuntimeError(f'recover-sticky-diag did not restore clean idle CSRs: {doc}')
+        return doc
+
+
+@dataclass(frozen=True)
+class StageRef:
+    """Reference to a live resident producer stage output for C11 direct DMA-buffer handoff."""
+    stage_id: str
+    offset: int = 0
+    run_id: int = 0
+
+
 class WholeNetExecutor:
     """Hardened executor for compiled stages under `<model_dir>/stages/<stage_name>/`."""
 
@@ -945,6 +1021,9 @@ class WholeNetExecutor:
         clock_mhz: float = 139.986,
         max_resident_mb: int = 1800,
         evidence_dir: Path | None = None,
+        hash_outputs: bool | None = None,
+        allow_bundle_v1: bool = False,
+        expected_bundle_sha256: str | None = None,
     ) -> None:
         if backend not in ('verilator', 'zcu102'):
             raise ValueError(f'Unsupported backend: {backend!r}')
@@ -991,12 +1070,14 @@ class WholeNetExecutor:
         if exec_mode not in ('resident', 'audit'):
             raise ValueError(f'Unsupported execution mode: {exec_mode!r}')
         self.exec_mode = exec_mode if backend == 'zcu102' else 'audit'
+        self.hash_outputs = (self.exec_mode != 'resident') if hash_outputs is None else bool(hash_outputs)
         self.max_resident_mb = _req_int(max_resident_mb, 'max_resident_mb', min_val=1)
         self.clock_mhz = validate_clock_mhz(clock_mhz)
         self.evidence_dir = evidence_dir
         self.input_sha256: str | None = None
         self._started = time.monotonic()
         self._worker: ResidentWorker | None = None
+        self._resident_tmp: tempfile.TemporaryDirectory[str] | None = None
         self._closed = False
         self._worker_stats: dict[str, Any] = {}
         self._tasks: dict[str, dict[str, Any]] = {}
@@ -1004,6 +1085,7 @@ class WholeNetExecutor:
         self._cache_hits = 0
         self._loads = 0
         self._stage_names: set[str] = set()
+        self._stage_run_id: dict[str, int] = {}
         self._phase_boundaries: list[dict[str, Any]] = []
 
         # Mandatory authenticated BUNDLE_INTEGRITY_MANIFEST.json anchored to an independent digest!
@@ -1011,17 +1093,83 @@ class WholeNetExecutor:
         is_default_manifest = bundle_manifest is None
         mpath = BUNDLE_INTEGRITY_MANIFEST if is_default_manifest else Path(bundle_manifest)
         self.is_pack = is_default_manifest and (WHOLENET_ROOT / 'PACK_MANIFEST.json').exists()
+        self._is_bundle_v1 = False
+        self.proof_source = 'sealed_manifest'
+        self._manifest_rel_root = WHOLENET_ROOT.resolve()
+        self._bundle_v1_allowed_stages: set[str] = set()
+        self._bundle_v1_pins: dict[str, str] = {}
         self.local_build_sha256 = None
         self._deployment_bound = False
+        self._bound_bitstream_sha256: str | None = None
         if self.is_pack:
             mpath = WHOLENET_ROOT / 'PACK_MANIFEST.json'
+            self.proof_source = 'portable_pack'
+        if not mpath.is_file() and allow_bundle_v1 and is_default_manifest:
+            resolved_model = self.model_dir.resolve()
+            for cand_root in (resolved_model, resolved_model.parent, resolved_model.parent.parent):
+                cand_man = cand_root / 'bundle_manifest.json'
+                if cand_man.is_file():
+                    self._is_bundle_v1 = True
+                    self.proof_source = 'self_attested'
+                    self._manifest_rel_root = cand_root.resolve()
+                    mpath = cand_man
+                    break
         if not mpath.is_file():
             raise FileNotFoundError(f'Mandatory BUNDLE_INTEGRITY_MANIFEST.json missing: {mpath}')
         self.bundle_manifest_path = mpath
         mraw = read_file_bounded(mpath, MAX_JSON_READ_BYTES)
         self.bundle_manifest_sha256 = sha256_bytes(mraw)
-        portable = is_default_manifest and self.bundle_manifest_sha256 in PORTABLE_SHA256.values()
-        if self.is_pack:
+        portable = (not self._is_bundle_v1) and is_default_manifest and self.bundle_manifest_sha256 in PORTABLE_SHA256.values()
+        if self._is_bundle_v1:
+            if expected_bundle_sha256 is not None:
+                if not isinstance(expected_bundle_sha256, str) or len(expected_bundle_sha256) != 64:
+                    raise RuntimeError(f'Invalid --expected-bundle-sha256: {expected_bundle_sha256!r}')
+                if self.bundle_manifest_sha256 != expected_bundle_sha256.lower():
+                    raise RuntimeError(
+                        f'bundle_manifest.json SHA-256 mismatch vs --expected-bundle-sha256 '
+                        f'({self.bundle_manifest_sha256} != {expected_bundle_sha256.lower()})'
+                    )
+            bdoc = load_json_bytes_strict(mraw, source_name=str(mpath))
+            if bdoc.get('schema') != 'opennpu.bundle.v1':
+                raise RuntimeError(f'Invalid compiled bundle schema: {bdoc.get("schema")!r}')
+            raw_stages = bdoc.get('stages')
+            if not isinstance(raw_stages, list) or not raw_stages:
+                raise RuntimeError(f'Invalid/empty stages list in {mpath}')
+            self._bundle_v1_allowed_stages = {str(Path(s)) for s in raw_stages if isinstance(s, str)}
+            if len(self._bundle_v1_allowed_stages) != len(raw_stages):
+                raise RuntimeError(f'Malformed or duplicate stages list in {mpath}')
+            sums_path = self._manifest_rel_root / 'SHA256SUMS'
+            if not sums_path.is_file():
+                raise FileNotFoundError(f'Mandatory SHA256SUMS missing for bundle_manifest.json mode: {sums_path}')
+            for raw_line in read_file_bounded(sums_path, MAX_JSON_READ_BYTES).decode('utf-8').splitlines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+                parts = line.split(None, 1)
+                if len(parts) != 2 or len(parts[0]) != 64:
+                    raise RuntimeError(f'Malformed SHA256SUMS row in {sums_path}: {line!r}')
+                rel_f = parts[1].lstrip('*')
+                if rel_f.startswith('./'):
+                    rel_f = rel_f[2:]
+                if rel_f in self._bundle_v1_pins:
+                    raise RuntimeError(f'Duplicate SHA256SUMS entry {rel_f!r} in {sums_path}')
+                self._bundle_v1_pins[rel_f] = parts[0].lower()
+            if not self._bundle_v1_pins:
+                raise RuntimeError(f'Empty SHA256SUMS in {sums_path}')
+            if 'bundle_manifest.json' in self._bundle_v1_pins and self._bundle_v1_pins['bundle_manifest.json'] != self.bundle_manifest_sha256:
+                raise RuntimeError('bundle_manifest.json SHA-256 mismatch vs SHA256SUMS')
+            self._bundle_manifest = dict(
+                schema='opennpu.bundle.v1',
+                proof_source='self_attested',
+                deployment_profile=EXPECTED_DEPLOYMENT_PROFILE,
+                layout_abi=EXPECTED_LAYOUT_ABI,
+                expected_ports=6,
+                expected_pa_w=40,
+                stage_count=len(self._bundle_v1_allowed_stages),
+                stages={},
+                reference_files_sha256={},
+            )
+        elif self.is_pack:
             expected = os.environ.get("OPENNPU_PACK_SHA256")
             if (not self.mock or expected is not None) and expected != self.bundle_manifest_sha256:
                 raise RuntimeError("set independent OPENNPU_PACK_SHA256 to authenticate PACK_MANIFEST.json")
@@ -1042,36 +1190,37 @@ class WholeNetExecutor:
             raise RuntimeError('Explicit 64-hex expected_manifest_sha256 is required for custom bundle manifests')
         elif self.bundle_manifest_sha256 != expected_manifest_sha256:
             raise RuntimeError('BUNDLE_INTEGRITY_MANIFEST.json SHA-256 mismatch vs approved trust anchor')
-        self._bundle_manifest = load_json_bytes_strict(mraw, source_name=str(mpath))
-        schema = schema_id(self._bundle_manifest.get('schema'))
-        if schema != BUNDLE_SCHEMA and not (self.is_pack and schema == PACK_SCHEMA):
-            raise RuntimeError(f'Invalid manifest schema: {self._bundle_manifest.get("schema")!r}')
-        if self._bundle_manifest.get('deployment_profile') not in (EXPECTED_DEPLOYMENT_PROFILE, COMPAT_DEPLOYMENT_PROFILE):
-            raise RuntimeError(f'Invalid manifest deployment_profile: {self._bundle_manifest.get("deployment_profile")!r}')
-        if self._bundle_manifest.get('layout_abi') not in (EXPECTED_LAYOUT_ABI, COMPAT_LAYOUT_ABI):
-            raise RuntimeError(f'Invalid manifest layout_abi: {self._bundle_manifest.get("layout_abi")!r}')
-        if self._bundle_manifest.get('expected_ports') != 6 or self._bundle_manifest.get('expected_pa_w') != 40:
-            raise RuntimeError(
-                f'Invalid manifest HW deployment binding: ports={self._bundle_manifest.get("expected_ports")} '
-                f'pa_w={self._bundle_manifest.get("expected_pa_w")}'
-            )
-        stages_tbl = self._bundle_manifest.get('stages')
-        if not isinstance(stages_tbl, dict) or not stages_tbl:
-            raise RuntimeError(f'Invalid/empty stages table in {mpath}')
-        if self._bundle_manifest.get('stage_count') != len(stages_tbl):
-            raise RuntimeError(
-                f'Manifest stage_count ({self._bundle_manifest.get("stage_count")}) != len(stages) ({len(stages_tbl)})'
-            )
-        if not isinstance(self._bundle_manifest.get('reference_files_sha256'), dict):
-            raise RuntimeError(f'Missing reference_files_sha256 in {mpath}')
-        if is_default_manifest and not portable and not self.is_pack:
-            sub_m = self._bundle_manifest.get('sub_manifests_sha256')
-            if not isinstance(sub_m, dict) or len(sub_m) != 3:
-                raise RuntimeError('Manifest missing sub_manifests_sha256 bindings')
-            for rel_sm, exp_sm_sha in sub_m.items():
-                smp = WHOLENET_ROOT / rel_sm
-                if not smp.is_file() or sha256_file(smp) != exp_sm_sha:
-                    raise RuntimeError(f'Sub-manifest {rel_sm!r} missing or SHA-256 mismatch vs bundle manifest')
+        if not self._is_bundle_v1:
+            self._bundle_manifest = load_json_bytes_strict(mraw, source_name=str(mpath))
+            schema = schema_id(self._bundle_manifest.get('schema'))
+            if schema != BUNDLE_SCHEMA and not (self.is_pack and schema == PACK_SCHEMA):
+                raise RuntimeError(f'Invalid manifest schema: {self._bundle_manifest.get("schema")!r}')
+            if self._bundle_manifest.get('deployment_profile') not in (EXPECTED_DEPLOYMENT_PROFILE, COMPAT_DEPLOYMENT_PROFILE):
+                raise RuntimeError(f'Invalid manifest deployment_profile: {self._bundle_manifest.get("deployment_profile")!r}')
+            if self._bundle_manifest.get('layout_abi') not in (EXPECTED_LAYOUT_ABI, COMPAT_LAYOUT_ABI):
+                raise RuntimeError(f'Invalid manifest layout_abi: {self._bundle_manifest.get("layout_abi")!r}')
+            if self._bundle_manifest.get('expected_ports') != 6 or self._bundle_manifest.get('expected_pa_w') != 40:
+                raise RuntimeError(
+                    f'Invalid manifest HW deployment binding: ports={self._bundle_manifest.get("expected_ports")} '
+                    f'pa_w={self._bundle_manifest.get("expected_pa_w")}'
+                )
+            stages_tbl = self._bundle_manifest.get('stages')
+            if not isinstance(stages_tbl, dict) or not stages_tbl:
+                raise RuntimeError(f'Invalid/empty stages table in {mpath}')
+            if self._bundle_manifest.get('stage_count') != len(stages_tbl):
+                raise RuntimeError(
+                    f'Manifest stage_count ({self._bundle_manifest.get("stage_count")}) != len(stages) ({len(stages_tbl)})'
+                )
+            if not isinstance(self._bundle_manifest.get('reference_files_sha256'), dict):
+                raise RuntimeError(f'Missing reference_files_sha256 in {mpath}')
+            if is_default_manifest and not portable and not self.is_pack:
+                sub_m = self._bundle_manifest.get('sub_manifests_sha256')
+                if not isinstance(sub_m, dict) or len(sub_m) != 3:
+                    raise RuntimeError('Manifest missing sub_manifests_sha256 bindings')
+                for rel_sm, exp_sm_sha in sub_m.items():
+                    smp = WHOLENET_ROOT / rel_sm
+                    if not smp.is_file() or sha256_file(smp) != exp_sm_sha:
+                        raise RuntimeError(f'Sub-manifest {rel_sm!r} missing or SHA-256 mismatch vs bundle manifest')
 
         if backend == 'verilator':
             if not self.verilator_bin.is_file():
@@ -1109,7 +1258,8 @@ class WholeNetExecutor:
                 raise RuntimeError('Mock worker needs a matching manifest or explicit SHA-256')
             if not self.mock and not portable and not self.is_pack:
                 # Validate the build record even for direct API callers, before dispatch.
-                deployment_fields(self, self.clock_mhz)
+                dep = deployment_fields(self, self.clock_mhz)
+                self._bound_bitstream_sha256 = dep.get('bitstream_sha256')
                 self._deployment_bound = True
 
     @property
@@ -1151,12 +1301,25 @@ class WholeNetExecutor:
         p = Path(path).resolve()
         if not p.is_file():
             raise FileNotFoundError(f'Reference artifact missing: {p}')
-        key = manifest_key if manifest_key is not None else str(p.relative_to(WHOLENET_ROOT.resolve()))
+        raw = read_file_bounded(p, MAX_REF_READ_BYTES)
+        got = sha256_bytes(raw)
+        if self._is_bundle_v1:
+            try:
+                rel_key = str(p.relative_to(self._manifest_rel_root))
+            except ValueError as exc:
+                raise RuntimeError(f'Reference artifact outside bundle root: {p}') from exc
+            if rel_key not in self._bundle_v1_pins:
+                raise RuntimeError(f'Reference artifact {rel_key!r} absent from bundle SHA256SUMS')
+            exp = self._bundle_v1_pins[rel_key]
+            if got != exp:
+                raise RuntimeError(f'Reference artifact {rel_key!r} SHA-256 mismatch ({got} != {exp})')
+            store_key = manifest_key if manifest_key is not None else rel_key
+            self._bundle_manifest['reference_files_sha256'][store_key] = got
+            return raw
+        key = manifest_key if manifest_key is not None else str(p.relative_to(self._manifest_rel_root))
         ref_map = self._bundle_manifest['reference_files_sha256']
         if key not in ref_map:
             raise RuntimeError(f'Reference artifact {key!r} absent from mandatory BUNDLE_INTEGRITY_MANIFEST.json')
-        raw = read_file_bounded(p, MAX_REF_READ_BYTES)
-        got = sha256_bytes(raw)
         exp = ref_map[key]
         if got != exp:
             raise RuntimeError(f'Reference artifact {key!r} SHA-256 mismatch ({got} != {exp})')
@@ -1201,8 +1364,44 @@ class WholeNetExecutor:
             return {k: z[k] for k in z.files}
 
     def _get_stage_manifest_entry(self, tpath: Path) -> dict[str, Any]:
-        rel = str(tpath.resolve().relative_to(WHOLENET_ROOT.resolve()))
+        rel = str(tpath.resolve().relative_to(self._manifest_rel_root))
         stages = self._bundle_manifest['stages']
+        if self._is_bundle_v1 and rel not in stages:
+            if rel not in self._bundle_v1_allowed_stages:
+                raise RuntimeError(f'Stage {rel!r} absent from bundle_manifest.json')
+            if rel not in self._bundle_v1_pins:
+                raise RuntimeError(f'Stage {rel!r} absent from bundle SHA256SUMS')
+            traw = read_file_bounded(tpath, MAX_JSON_READ_BYTES)
+            tsha = sha256_bytes(traw)
+            if tsha != self._bundle_v1_pins[rel]:
+                raise RuntimeError(f'Stage {rel!r} task.json SHA-256 mismatch vs SHA256SUMS')
+            task = load_json_bytes_strict(traw, source_name=str(tpath))
+            img_path = tpath.with_name('image.bin')
+            img_rel = str(img_path.resolve().relative_to(self._manifest_rel_root))
+            if img_rel not in self._bundle_v1_pins:
+                raise RuntimeError(f'Stage {img_rel!r} absent from bundle SHA256SUMS')
+            exp_img_b = _req_int(task.get('image_bytes'), 'image_bytes', min_val=1, max_val=MAX_IMG_READ_BYTES)
+            img_raw = read_file_bounded(img_path, MAX_IMG_READ_BYTES, exact_bytes=exp_img_b)
+            isha = sha256_bytes(img_raw)
+            if isha != self._bundle_v1_pins[img_rel]:
+                raise RuntimeError(f'Stage {img_rel!r} image.bin SHA-256 mismatch vs SHA256SUMS')
+            if task.get('image_sha256') != isha:
+                raise RuntimeError(f'Stage {rel!r} image.bin SHA-256 mismatch vs task.json')
+            prog = inspect_program(img_raw, task)
+            num_slots = (exp_img_b + OPENNPU_SEG_SIZE - 1) // OPENNPU_SEG_SIZE
+            min_w = int(prog['min_writable_slot'])
+            stages[rel] = dict(
+                task_sha256=tsha,
+                image_sha256=isha,
+                num_slots=num_slots,
+                min_writable_slot=min_w,
+                writable_ranges=[[min_w * OPENNPU_SEG_SIZE, num_slots * OPENNPU_SEG_SIZE]],
+                proof_source='self_attested',
+                layout_proven=False,
+                order_independent_immutable_proven=False,
+                static_sentinel_proven=False,
+                non_compact_program_proven=False,
+            )
         if rel not in stages:
             raise RuntimeError(f'Stage {rel!r} absent from mandatory BUNDLE_INTEGRITY_MANIFEST.json')
         return stages[rel]
@@ -1240,12 +1439,17 @@ class WholeNetExecutor:
         if self._closed:
             return
         self._closed = True
-        if self._worker is not None:
-            try:
-                if not self._worker.failed:
-                    self._worker_stats = self._worker.request('stats')
-            finally:
-                self._worker.close()
+        try:
+            if self._worker is not None:
+                try:
+                    if not self._worker.failed:
+                        self._worker_stats = self._worker.request('stats')
+                finally:
+                    self._worker.close()
+        finally:
+            if self._resident_tmp is not None:
+                self._resident_tmp.cleanup()
+                self._resident_tmp = None
 
     def finish(self) -> dict[str, Any]:
         """Flush worker statistics and include teardown in executor wall time."""
@@ -1259,6 +1463,7 @@ class WholeNetExecutor:
                     raise RuntimeError(f'Resident counters disagree on {field}')
         return dict(
             exec_mode=self.exec_mode,
+            proof_source=self.proof_source,
             timing_source='mock_cycles' if self.mock else ('rtl_cycles' if self.backend == 'verilator' else 'npu_cycles'),
             input_sha256=self.input_sha256,
             input_kind='external_tensor' if self.input_sha256 else 'packaged_sample',
@@ -1278,6 +1483,7 @@ class WholeNetExecutor:
         """Drop slot residency only. The worker retains its UIO lock between phases."""
         if self._worker is not None:
             self._worker.request('unload_all')
+            self._stage_run_id.clear()
             self._phase_boundaries.append(dict(
                 next_phase=next_phase, after_dispatch=len(self.stage_stats),
                 loads=self._loads, hits=self._cache_hits,
@@ -1303,23 +1509,38 @@ class WholeNetExecutor:
                            ('--meminfo-file', self.meminfo_file)]:
             if path is not None:
                 cmd.extend([flag, str(path)])
-        self._worker = ResidentWorker(cmd, self.timeout)
+        worker = ResidentWorker(cmd, self.timeout)
         self._subprocess_spawns += 1
+        try:
+            if self.backend == 'zcu102' and not self.mock and self._deployment_bound and self._bound_bitstream_sha256:
+                # Handshake guarantees the child worker already holds LOCK_EX on /run/opennpu/hw.lock;
+                # re-verify deployment_record.json under that live exclusive lock (0-ns TOCTOU gap).
+                worker.request('stats')
+                from . import contract
+                contract.verify_live_deployment(self._bound_bitstream_sha256, self.clock_mhz, acquire_lock=False)
+        except BaseException:
+            worker.close()
+            raise
+        self._worker = worker
         return self._worker
 
     def _resident_dispatch(
         self, stage: str, stage_dir: Path, task: dict[str, Any], entry: dict[str, Any],
-        patches: list[dict[str, Any]], output: Path,
+        patches: list[dict[str, Any]], output: Path | None, *, hash_output: bool,
+        pinned_stages: list[str] | None = None,
     ) -> dict[str, Any]:
         worker = self._start_worker()
         try:
-            # Idempotent load on every use tolerates LRU eviction. A hit does
-            # not open the image or task, pin another slot, or sync weights.
-            loaded = worker.request(
-                'load_stage', stage_id=stage, image_path=str(stage_dir / 'image.bin'),
+            # Idempotent load on every use tolerates LRU eviction while pinning live
+            # StageRef producers so they cannot be evicted while loading this consumer.
+            load_fields: dict[str, Any] = dict(
+                stage_id=stage, image_path=str(stage_dir / 'image.bin'),
                 task_json=str(stage_dir / 'task.json'), ro_slots=entry['min_writable_slot'],
                 expected_task_sha256=entry['task_sha256'], expected_image_sha256=entry['image_sha256'],
             )
+            if pinned_stages:
+                load_fields['pinned_stages'] = list(pinned_stages)
+            loaded = worker.request('load_stage', **load_fields)
             if (loaded.get('sha256') != entry['image_sha256'] or loaded.get('slots') != entry['num_slots']
                     or loaded.get('image_bytes') != task['image_bytes']
                     or type(loaded.get('already_loaded')) is not bool):
@@ -1329,12 +1550,26 @@ class WholeNetExecutor:
             else:
                 self._loads += 1
             tag = _req_int(task['task_tag'], 'task_tag', min_val=0, max_val=65535)
-            res = worker.request('run_stage', stage_id=stage, patches=patches, output_path=str(output),
-                                 tag=tag, power=self.enable_power)
+            req_fields: dict[str, Any] = dict(
+                stage_id=stage, patches=patches, tag=tag, power=self.enable_power,
+                hash_output=hash_output,
+            )
+            if output is not None:
+                req_fields['output_path'] = str(output)
+            res = worker.request('run_stage', **req_fields)
             if (type(res.get('done_tag')) is not int or res['done_tag'] != tag
-                    or res.get('quiescent') is not True or res.get('output_bytes') != task['output_bytes']):
-                raise RuntimeError(f'{stage}: invalid DONE ownership or quiescence: {res}')
-            return dict(res, passed=True, task_cycles=res['cycles'], sha256=res['output_sha256'],
+                    or res.get('quiescent') is not True or res.get('output_bytes') != task['output_bytes']
+                    or res.get('done_status') != '0x00000000'
+                    or res.get('first_err_diag') != '0x00000000'
+                    or res.get('mmu_fault_status') != '0x00000000'):
+                raise RuntimeError(f'{stage}: invalid DONE ownership, CSR status, or quiescence: {res}')
+            out_sha = res.get('output_sha256')
+            if hash_output:
+                if not isinstance(out_sha, str) or len(out_sha) != 64:
+                    raise RuntimeError(f'{stage}: missing output_sha256 when hash_output=True: {res}')
+            elif out_sha is not None:
+                raise RuntimeError(f'{stage}: unexpected output_sha256 when hash_output=False: {res}')
+            return dict(res, passed=True, task_cycles=res['cycles'], sha256=out_sha,
                         backend='opennpu_mem', ro_slots=entry['min_writable_slot'],
                         cache_hit=loaded['already_loaded'], load_ms=loaded.get('load_ms'))
         except Exception as exc:
@@ -1342,7 +1577,15 @@ class WholeNetExecutor:
             ev = self._persist_failure_evidence(stage, dict(stage=stage, error=str(exc)))
             raise RuntimeError(f'Resident failure on {stage} (evidence={ev}): {exc}') from exc
 
-    def run_stage(self, stage_name: str, inputs: list[np.ndarray], *, label: str | None = None) -> np.ndarray:
+    def run_stage(
+        self,
+        stage_name: str,
+        inputs: list[np.ndarray | StageRef],
+        *,
+        label: str | None = None,
+        hash_output: bool | None = None,
+        fetch_output: bool = True,
+    ) -> np.ndarray | StageRef:
         if self._closed:
             raise RuntimeError('Executor is closed')
         if self._dma_uncertain:
@@ -1370,7 +1613,10 @@ class WholeNetExecutor:
         if num_slots == 0 or num_slots > OPENNPU_ZCU102_MAX_SLOTS:
             raise RuntimeError(f'{stage_name}: requires {num_slots} slots (> ZCU102 168-slot ceiling)')
         if self.backend == 'zcu102' and (not self.mock or self.meminfo_file is not None):
-            in_total_b = sum(int(math.prod(int(d) for d in np.shape(a))) * 4 for a in inputs)
+            in_total_b = sum(
+                0 if isinstance(a, StageRef) else int(math.prod(int(d) for d in np.shape(a))) * 4
+                for a in inputs
+            )
             avail = read_mem_available_bytes(self.meminfo_file or Path('/proc/meminfo'))
             req = (
                 num_slots * OPENNPU_SEG_SIZE
@@ -1396,7 +1642,10 @@ class WholeNetExecutor:
         exp_sha = task.get('image_sha256')
         if not isinstance(exp_sha, str) or len(exp_sha) != 64 or exp_sha != manifest_entry['image_sha256']:
             raise RuntimeError(f'{stage_name}: task.json image_sha256 mismatch vs bundle manifest')
-        if (
+        if self._is_bundle_v1:
+            if manifest_entry.get('proof_source') != 'self_attested' or not isinstance(manifest_entry.get('writable_ranges'), list):
+                raise RuntimeError(f'{stage_name}: malformed self-attested bundle_v1 stage entry')
+        elif (
             not _proof(manifest_entry, 'layout_proven', revision=7)
             or manifest_entry.get('order_independent_immutable_proven') is not True
             or manifest_entry.get('static_sentinel_proven') is not True
@@ -1519,168 +1768,243 @@ class WholeNetExecutor:
                 return unpack_output_bytes(out_bytes, task)
 
         # ZCU102 silicon or explicit mock path (strictly opennpu_mem)
-        with tempfile.TemporaryDirectory(prefix=f'zcu102_{stage_name}_', dir=str(resolve_tmp_root())) as td:
-            td_p = Path(td)
+        do_hash = self.hash_outputs if hash_output is None else bool(hash_output)
+        if self.exec_mode != 'resident':
+            if not fetch_output or any(isinstance(a, StageRef) for a in inputs):
+                raise ValueError('StageRef and fetch_output=False are supported only in resident exec_mode')
+            do_hash = True
+
+        def _execute_in_dir(td_p: Path) -> np.ndarray | StageRef:
             patch_args: list[str] = []
             patches: list[dict[str, Any]] = []
-            # Bind only the patched activation bytes and their destination spans
-            # in both modes. A cache hit still avoids reading or hashing the image.
-            patch_digest = hashlib.sha256()
+            pinned_producers: list[str] = []
+            # Skip redundant per-step input-patch SHA-256 hashing in resident fast path
+            # (image.bin is still SHA-256 verified once at load_stage and all CSRs checked).
+            patch_digest = hashlib.sha256() if (do_hash or self.exec_mode != 'resident') else None
             pidx = 0
-            for arr, desc in zip(inputs, in_descs, strict=True):
-                slots = desc.get('slots') if 'slots' in desc else [desc]
-                if not isinstance(slots, list) or len(slots) == 0:
-                    raise ValueError(f'{stage_name}: empty/invalid slots descriptor: {desc}')
-                for sl in slots:
-                    packed = pack_input_for_slot(arr, desc['logical_shape'], sl)
-                    pfile = td_p / f'in_{pidx}.bin'
-                    pfile.write_bytes(packed)
-                    for addr in _extract_slot_addresses(sl):
-                        patch_digest.update(struct.pack('<QQ', addr, len(packed)))
-                        patch_digest.update(packed)
-                        patches.append(dict(offset=addr, path=str(pfile), bytes=len(packed)))
-                        patch_args.extend(['--patch-in', f'0x{addr:x}:{pfile}'])
-                    pidx += 1
-            dump_file = td_p / 'out.bin'
-            if self.exec_mode == 'resident':
-                res = self._resident_dispatch(stage_name, stage_dir, task, manifest_entry, patches, dump_file)
-            else:
-                json_file = td_p / 'run.json'
-                cmd = [
-                    str(self.chain_bin), 'run-task',
-                    '--image', str(img_path),
-                    '--task-json', str(stage_dir / 'task.json'),
-                    '--expected-task-sha256', str(manifest_entry['task_sha256']),
-                    '--mem-backend', 'opennpu_mem',
-                    '--pa-w', '40',
-                    '--expected-ports', str(self.expected_ports),
-                    '--ro-slots', str(ro_slots),
-                    '--uio', self.uio,
-                    '--mem-dev', self.mem_dev,
-                    '--dump-out', str(dump_file),
-                    '--json-out', str(json_file),
-                    *([] if self.enable_power else ['--no-power']),
-                    *(['--ina226-root', self.ina226_root] if (self.enable_power and self.ina226_root) else []),
-                    *patch_args,
-                ]
-                if self.lock_file is not None:
-                    cmd.extend(['--lock-file', str(self.lock_file)])
-                if self.quarantine_file is not None:
-                    cmd.extend(['--quarantine-file', str(self.quarantine_file)])
-                if self.meminfo_file is not None:
-                    cmd.extend(['--meminfo-file', str(self.meminfo_file)])
-                if self.mock:
-                    cmd.extend(['--mock', '--mock-ports', str(self.expected_ports)])
-
-                # Re-verify chain runner binary digest immediately before launch (TOCTOU guard)
-                if sha256_file(self.chain_bin) != self.runner_bin_sha256:
-                    raise RuntimeError('opennpu-chain executable SHA-256 changed before launch')
-                try:
-                    self._subprocess_spawns += 1
-                    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout, check=False)
-                except subprocess.TimeoutExpired as exc:
-                    self._dma_uncertain = True
-                    partial_json = json_file.read_text(encoding='utf-8', errors='replace') if json_file.is_file() else None
-                    ev = self._persist_failure_evidence(
-                        stage_name,
-                        dict(
-                            stage=stage_name,
-                            error='timeout',
-                            timeout_s=self.timeout,
-                            cmd=cmd,
-                            stdout=(exc.stdout.decode('utf-8', errors='replace') if isinstance(exc.stdout, bytes) else (exc.stdout or ''))[-1500:],
-                            stderr=(exc.stderr.decode('utf-8', errors='replace') if isinstance(exc.stderr, bytes) else (exc.stderr or ''))[-1500:],
-                            partial_json=partial_json,
-                        ),
-                    )
-                    raise RuntimeError(
-                        f'opennpu-chain timed out on {stage_name} after {self.timeout}s; DMA uncertain (evidence: {ev})'
-                    ) from exc
-
-                res: dict[str, Any] | None = None
-                if json_file.is_file():
-                    try:
-                        res = load_json_strict(json_file)
-                    except (json.JSONDecodeError, ValueError):
-                        res = None
-
-                if proc.returncode != 0 or res is None:
-                    self._dma_uncertain = True
-                    ev = self._persist_failure_evidence(
-                        stage_name,
-                        dict(
-                            stage=stage_name, rc=proc.returncode, res=res,
-                            stderr=proc.stderr[-1500:], stdout=proc.stdout[-1500:],
-                        ),
-                    )
-                    raise RuntimeError(
-                        f'opennpu-chain failed on {stage_name} (rc={proc.returncode}, evidence={ev}):\n{proc.stderr[-800:]}'
-                    )
-
-            ok_hw = (
-                res.get('passed') is True
-                and res.get('mock') is self.mock
-                and res.get('backend') == 'opennpu_mem'
-                and res.get('pa_w') == 40
-                and res.get('n_ports') == self.expected_ports
-                and res.get('n_ctx') == 4
-                and res.get('ro_slots') == ro_slots
-                and res.get('done_status') == '0x00000000'
-                and res.get('first_err_diag') == '0x00000000'
-                and res.get('mmu_fault_status') == '0x00000000'
-                and isinstance(res.get('task_cycles'), int)
-                and not isinstance(res.get('task_cycles'), bool)
-                and int(res['task_cycles']) > 0
-            )
-            if not ok_hw or not dump_file.is_file():
-                self._dma_uncertain = True
-                ev = self._persist_failure_evidence(stage_name, dict(stage=stage_name, res=res))
-                raise RuntimeError(f'ZCU102 hardware contract violation on {stage_name} (evidence={ev}): {res}')
-
+            temp_files: list[Path] = []
             try:
-                out_bytes = read_file_bounded(dump_file, exp_out_b, exact_bytes=exp_out_b)
-            except (OSError, RuntimeError) as err:
-                ev = self._persist_failure_evidence(stage_name, dict(stage=stage_name, error=str(err), res=res))
-                raise RuntimeError(f'Cannot verify {stage_name} output (evidence={ev})') from err
-            got_out_sha = sha256_bytes(out_bytes)
-            if len(out_bytes) != exp_out_b or got_out_sha != res.get('sha256'):
-                ev = self._persist_failure_evidence(
-                    stage_name,
-                    dict(stage=stage_name, len=len(out_bytes), expected_len=exp_out_b, got_sha=got_out_sha, res=res),
-                )
-                raise RuntimeError(f'ZCU102 output size/SHA-256 mismatch on {stage_name} (evidence={ev})')
+                for arr, desc in zip(inputs, in_descs, strict=True):
+                    slots = desc.get('slots') if 'slots' in desc else [desc]
+                    if not isinstance(slots, list) or len(slots) == 0:
+                        raise ValueError(f'{stage_name}: empty/invalid slots descriptor: {desc}')
+                    if isinstance(arr, StageRef):
+                        cur_run = self._stage_run_id.get(arr.stage_id, 0)
+                        if cur_run == 0:
+                            raise RuntimeError(
+                                f'{stage_name}: StageRef({arr.stage_id!r}) refers to a stage with no live resident output'
+                            )
+                        if arr.run_id != 0 and arr.run_id != cur_run:
+                            raise RuntimeError(
+                                f'{stage_name}: stale StageRef({arr.stage_id!r}, run_id={arr.run_id}) '
+                                f'superseded by run_id={cur_run}'
+                            )
+                        if arr.stage_id not in pinned_producers:
+                            pinned_producers.append(arr.stage_id)
+                    for sl in slots:
+                        if isinstance(arr, StageRef):
+                            sl_bytes = _req_int(sl.get('bytes'), 'slot.bytes', min_val=1)
+                            src_off = _req_int(arr.offset, 'StageRef.offset', min_val=0)
+                            bind_run = arr.run_id if arr.run_id != 0 else self._stage_run_id[arr.stage_id]
+                            for addr in _extract_slot_addresses(sl):
+                                if patch_digest is not None:
+                                    patch_digest.update(struct.pack('<QQQQ', addr, sl_bytes, src_off, bind_run))
+                                    patch_digest.update(arr.stage_id.encode('utf-8'))
+                                patches.append(dict(
+                                    offset=addr, bytes=sl_bytes,
+                                    copy_from_stage=arr.stage_id, src_offset=src_off,
+                                    src_run=bind_run,
+                                ))
+                        else:
+                            packed = pack_input_for_slot(arr, desc['logical_shape'], sl)
+                            pfile = td_p / f'in_{pidx}.bin'
+                            pfile.write_bytes(packed)
+                            temp_files.append(pfile)
+                            for addr in _extract_slot_addresses(sl):
+                                if patch_digest is not None:
+                                    patch_digest.update(struct.pack('<QQ', addr, len(packed)))
+                                    patch_digest.update(packed)
+                                patches.append(dict(offset=addr, path=str(pfile), bytes=len(packed)))
+                                patch_args.extend(['--patch-in', f'0x{addr:x}:{pfile}'])
+                        pidx += 1
+                dump_file = (td_p / 'out.bin') if fetch_output else None
+                if dump_file is not None:
+                    dump_file.unlink(missing_ok=True)
+                    temp_files.append(dump_file)
+                if self.exec_mode == 'resident':
+                    res = self._resident_dispatch(
+                        stage_name, stage_dir, task, manifest_entry, patches, dump_file,
+                        hash_output=do_hash, pinned_stages=pinned_producers,
+                    )
+                else:
+                    assert dump_file is not None
+                    json_file = td_p / 'run.json'
+                    cmd = [
+                        str(self.chain_bin), 'run-task',
+                        '--image', str(img_path),
+                        '--task-json', str(stage_dir / 'task.json'),
+                        '--expected-task-sha256', str(manifest_entry['task_sha256']),
+                        '--mem-backend', 'opennpu_mem',
+                        '--pa-w', '40',
+                        '--expected-ports', str(self.expected_ports),
+                        '--ro-slots', str(ro_slots),
+                        '--uio', self.uio,
+                        '--mem-dev', self.mem_dev,
+                        '--dump-out', str(dump_file),
+                        '--json-out', str(json_file),
+                        *([] if self.enable_power else ['--no-power']),
+                        *(['--ina226-root', self.ina226_root] if (self.enable_power and self.ina226_root) else []),
+                        *patch_args,
+                    ]
+                    if self.lock_file is not None:
+                        cmd.extend(['--lock-file', str(self.lock_file)])
+                    if self.quarantine_file is not None:
+                        cmd.extend(['--quarantine-file', str(self.quarantine_file)])
+                    if self.meminfo_file is not None:
+                        cmd.extend(['--meminfo-file', str(self.meminfo_file)])
+                    if self.mock:
+                        cmd.extend(['--mock', '--mock-ports', str(self.expected_ports)])
 
-            wall_s = time.monotonic() - t0
-            st_entry: dict[str, Any] = dict(
-                stage=label or stage_name,
-                backend=self.effective_backend,
-                mock=self.mock,
-                silicon_qualified=self.silicon_qualified,
-                wall_s=round(wall_s, 3),
-                cycles=int(res['task_cycles']),
-                stage_id=stage_name,
-                cache_hit=res.get('cache_hit', False),
-                load_ms=res.get('load_ms'),
-                dispatch_wall_ms=res.get('dispatch_wall_ms'),
-                fetch_bytes=res.get('fetch_bytes'),
-                hw_ms=res.get('hw_ms', int(res['task_cycles']) / (self.clock_mhz * 1000)),
-                patch_bytes=sum(patch['bytes'] for patch in patches),
-                passed=True,
-                task_sha256=manifest_entry['task_sha256'],
-                image_sha256=got_sha,
-                input_patches_sha256=patch_digest.hexdigest(),
-                output_sha256=got_out_sha,
-                task_tag=task.get('task_tag'),
-                done_tag=res.get('done_tag'),
-                pa_w=res['pa_w'],
-                n_ctx=res['n_ctx'],
-                done_status=res['done_status'],
-                first_err_diag=res['first_err_diag'],
-                mmu_fault_status=res['mmu_fault_status'],
-                ro_slots=ro_slots,
-                n_ports=int(res['n_ports']),
-                power_enabled=self.enable_power,
-            )
-            st_entry.update(stage_power_fields(res, enabled=self.enable_power and res.get('power_qualified', True) is True, live=self.effective_backend == "zcu102"))
-            self.stage_stats.append(st_entry)
-            return unpack_output_bytes(out_bytes, task)
+                    # Re-verify chain runner binary digest immediately before launch (TOCTOU guard)
+                    if sha256_file(self.chain_bin) != self.runner_bin_sha256:
+                        raise RuntimeError('opennpu-chain executable SHA-256 changed before launch')
+                    try:
+                        self._subprocess_spawns += 1
+                        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout, check=False)
+                    except subprocess.TimeoutExpired as exc:
+                        self._dma_uncertain = True
+                        partial_json = json_file.read_text(encoding='utf-8', errors='replace') if json_file.is_file() else None
+                        ev = self._persist_failure_evidence(
+                            stage_name,
+                            dict(
+                                stage=stage_name,
+                                error='timeout',
+                                timeout_s=self.timeout,
+                                cmd=cmd,
+                                stdout=(exc.stdout.decode('utf-8', errors='replace') if isinstance(exc.stdout, bytes) else (exc.stdout or ''))[-1500:],
+                                stderr=(exc.stderr.decode('utf-8', errors='replace') if isinstance(exc.stderr, bytes) else (exc.stderr or ''))[-1500:],
+                                partial_json=partial_json,
+                            ),
+                        )
+                        raise RuntimeError(
+                            f'opennpu-chain timed out on {stage_name} after {self.timeout}s; DMA uncertain (evidence: {ev})'
+                        ) from exc
+
+                    res = None
+                    if json_file.is_file():
+                        try:
+                            res = load_json_strict(json_file)
+                        except (json.JSONDecodeError, ValueError):
+                            res = None
+
+                    if proc.returncode != 0 or res is None:
+                        self._dma_uncertain = True
+                        ev = self._persist_failure_evidence(
+                            stage_name,
+                            dict(
+                                stage=stage_name, rc=proc.returncode, res=res,
+                                stderr=proc.stderr[-1500:], stdout=proc.stdout[-1500:],
+                            ),
+                        )
+                        raise RuntimeError(
+                            f'opennpu-chain failed on {stage_name} (rc={proc.returncode}, evidence={ev}):\n{proc.stderr[-800:]}'
+                        )
+
+                ok_hw = (
+                    res.get('passed') is True
+                    and res.get('mock') is self.mock
+                    and res.get('backend') == 'opennpu_mem'
+                    and res.get('pa_w') == 40
+                    and res.get('n_ports') == self.expected_ports
+                    and res.get('n_ctx') == 4
+                    and res.get('ro_slots') == ro_slots
+                    and res.get('done_status') == '0x00000000'
+                    and res.get('first_err_diag') == '0x00000000'
+                    and res.get('mmu_fault_status') == '0x00000000'
+                    and isinstance(res.get('task_cycles'), int)
+                    and not isinstance(res.get('task_cycles'), bool)
+                    and int(res['task_cycles']) > 0
+                )
+                if not ok_hw or (dump_file is not None and not dump_file.is_file()):
+                    self._dma_uncertain = True
+                    ev = self._persist_failure_evidence(stage_name, dict(stage=stage_name, res=res))
+                    raise RuntimeError(f'ZCU102 hardware contract violation on {stage_name} (evidence={ev}): {res}')
+
+                got_out_sha: str | None = res.get('sha256')
+                out_bytes: bytearray | None = None
+                if dump_file is not None:
+                    try:
+                        out_bytes = read_file_bounded(dump_file, exp_out_b, exact_bytes=exp_out_b)
+                    except (OSError, RuntimeError) as err:
+                        ev = self._persist_failure_evidence(stage_name, dict(stage=stage_name, error=str(err), res=res))
+                        raise RuntimeError(f'Cannot verify {stage_name} output (evidence={ev})') from err
+                    if len(out_bytes) != exp_out_b:
+                        ev = self._persist_failure_evidence(
+                            stage_name,
+                            dict(stage=stage_name, len=len(out_bytes), expected_len=exp_out_b, res=res),
+                        )
+                        raise RuntimeError(f'ZCU102 output size mismatch on {stage_name} (evidence={ev})')
+                    if do_hash:
+                        got_out_sha = sha256_bytes(out_bytes)
+                        if got_out_sha != res.get('sha256'):
+                            ev = self._persist_failure_evidence(
+                                stage_name,
+                                dict(stage=stage_name, len=len(out_bytes), expected_len=exp_out_b, got_sha=got_out_sha, res=res),
+                            )
+                            raise RuntimeError(f'ZCU102 output size/SHA-256 mismatch on {stage_name} (evidence={ev})')
+
+                wall_s = time.monotonic() - t0
+                st_entry: dict[str, Any] = dict(
+                    stage=label or stage_name,
+                    backend=self.effective_backend,
+                    mock=self.mock,
+                    silicon_qualified=self.silicon_qualified,
+                    wall_s=round(wall_s, 3),
+                    cycles=int(res['task_cycles']),
+                    stage_id=stage_name,
+                    cache_hit=res.get('cache_hit', False),
+                    ctx_id=res.get('ctx_id'),
+                    load_ms=res.get('load_ms'),
+                    dispatch_wall_ms=res.get('dispatch_wall_ms'),
+                    fetch_bytes=res.get('fetch_bytes'),
+                    hw_ms=res.get('hw_ms', int(res['task_cycles']) / (self.clock_mhz * 1000)),
+                    patch_bytes=sum(patch['bytes'] for patch in patches),
+                    passed=True,
+                    task_sha256=manifest_entry['task_sha256'],
+                    image_sha256=got_sha,
+                    input_patches_sha256=patch_digest.hexdigest() if patch_digest is not None else None,
+                    output_sha256=got_out_sha,
+                    task_tag=task.get('task_tag'),
+                    done_tag=res.get('done_tag'),
+                    pa_w=res['pa_w'],
+                    n_ctx=res['n_ctx'],
+                    done_status=res['done_status'],
+                    first_err_diag=res['first_err_diag'],
+                    mmu_fault_status=res['mmu_fault_status'],
+                    ro_slots=ro_slots,
+                    n_ports=int(res['n_ports']),
+                    power_enabled=self.enable_power,
+                )
+                st_entry.update(stage_power_fields(res, enabled=self.enable_power and res.get('power_qualified', True) is True, live=self.effective_backend == "zcu102"))
+                self.stage_stats.append(st_entry)
+                if self.exec_mode == 'resident':
+                    run_id = res.get('run_id')
+                    if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id <= 0:
+                        run_id = self._stage_run_id.get(stage_name, 0) + 1
+                    self._stage_run_id[stage_name] = run_id
+                    if out_bytes is None:
+                        return StageRef(stage_name, 0, run_id)
+                elif out_bytes is None:
+                    return StageRef(stage_name, 0)
+                return unpack_output_bytes(out_bytes, task)
+            finally:
+                if self.exec_mode == 'resident':
+                    for tf in temp_files:
+                        tf.unlink(missing_ok=True)
+
+        if self.exec_mode == 'resident':
+            if self._resident_tmp is None:
+                self._resident_tmp = tempfile.TemporaryDirectory(prefix='zcu102_res_', dir=str(resolve_tmp_root()))
+            return _execute_in_dir(Path(self._resident_tmp.name))
+        with tempfile.TemporaryDirectory(prefix=f'zcu102_{stage_name}_', dir=str(resolve_tmp_root())) as td:
+            return _execute_in_dir(Path(td))

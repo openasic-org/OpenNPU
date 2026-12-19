@@ -40,8 +40,9 @@ def _resident_plan(root, doc, native, budget):
 
 def _clock(args):
     override = getattr(args, 'clock_override', args.freq_mhz != 139.986)
+    source = getattr(args, 'clock_source', 'user_override' if override else 'opennpu_v1')
     return dict(clock_mhz=args.freq_mhz,
-                clock_source='user_override' if override else 'opennpu_v1',
+                clock_source=source,
                 clock_override_unverified=override)
 
 
@@ -121,6 +122,12 @@ def _dispatch(args, doc, pinned, policy, root, out, records):
                             patch = dict(path=str(file))
                         patches.extend(dict(offset=off, bytes=slot['bytes'], **patch)
                                        for off in slot['addresses'])
+                need_host = (
+                    (not worker)
+                    or (not native.is_file())
+                    or (sid in outputs)
+                    or (not args.mock and not external)
+                )
                 output = work / f'{sid}.bin'
                 if worker:
                     loaded = worker.request('load_stage', stage_id=sid, pinned_stages=pins[index],
@@ -128,10 +135,16 @@ def _dispatch(args, doc, pinned, policy, root, out, records):
                         expected_task_sha256=pinned[path], expected_image_sha256=task['image_sha256'])
                     if loaded['sha256'] != task['image_sha256'] or loaded['image_bytes'] != task['image_bytes']:
                         raise ValueError('worker loaded a different image')
-                    rec = worker.request('run_stage', stage_id=sid, patches=patches,
-                                         output_path=str(output), tag=task['task_tag'], power=power)
-                    if rec['done_tag'] != task['task_tag'] or not rec['quiescent']:
-                        raise ValueError('bad DONE or outstanding DMA')
+                    req = dict(stage_id=sid, patches=patches, tag=task['task_tag'],
+                               power=power, hash_output=need_host)
+                    if need_host:
+                        req['output_path'] = str(output)
+                    rec = worker.request('run_stage', **req)
+                    if (rec['done_tag'] != task['task_tag'] or not rec['quiescent']
+                            or rec.get('done_status') != '0x00000000'
+                            or rec.get('first_err_diag') != '0x00000000'
+                            or rec.get('mmu_fault_status') != '0x00000000'):
+                        raise ValueError('bad DONE, hardware error CSR, or outstanding DMA')
                 else:
                     details = work / f'{sid}.json'
                     cmd = [chain, 'run-task', '--image', stage / 'image.bin',
@@ -143,22 +156,24 @@ def _dispatch(args, doc, pinned, policy, root, out, records):
                     rec = json.loads(details.read_text())
                     if rec['passed'] is not True:
                         raise ValueError('audit failed')
-                sha = metadata.digest(output)
-                if (sha != rec.get('output_sha256',rec.get('sha256')) or rec['mock'] != args.mock
-                        or rec['n_ports'] != args.ports):
-                    raise ValueError('output digest, port count or mock mode mismatch')
-                data = output.read_bytes()
-                if hashlib.sha256(data).hexdigest() != sha:
-                    raise ValueError('output changed after dispatch')
-                results[sid] = unpack(data, task)
-                if not args.mock and not external:
-                    ref = (stage / 'expected.bin').read_bytes()
-                    if hashlib.sha256(ref).hexdigest() != task['expected_sha256']:
-                        raise ValueError('stale compiler reference')
-                    report = policy.compare(results[sid], unpack(ref, task), exact=(data == ref))
-                    rec['reference'] = dict(expected_sha256=task['expected_sha256'], **report)
-                    if not report['passed']:
-                        raise NumericalMismatch(sid, dict(stage=sid, output=sha, **rec['reference']))
+                if rec['mock'] != args.mock or rec['n_ports'] != args.ports:
+                    raise ValueError('port count or mock mode mismatch')
+                if need_host:
+                    sha = metadata.digest(output)
+                    if sha != rec.get('output_sha256', rec.get('sha256')):
+                        raise ValueError('output digest mismatch')
+                    data = output.read_bytes()
+                    if hashlib.sha256(data).hexdigest() != sha:
+                        raise ValueError('output changed after dispatch')
+                    results[sid] = unpack(data, task)
+                    if not args.mock and not external:
+                        ref = (stage / 'expected.bin').read_bytes()
+                        if hashlib.sha256(ref).hexdigest() != task['expected_sha256']:
+                            raise ValueError('stale compiler reference')
+                        report = policy.compare(results[sid], unpack(ref, task), exact=(data == ref))
+                        rec['reference'] = dict(expected_sha256=task['expected_sha256'], **report)
+                        if not report['passed']:
+                            raise NumericalMismatch(sid, dict(stage=sid, output=sha, **rec['reference']))
                 # Audit mode returns raw sampler fields. Preserve a worker's
                 # explicit rejection of an incomplete measured interval.
                 rec.update(stage_power_fields(rec, enabled=power and rec.get('power_qualified', True) is True,

@@ -279,8 +279,27 @@ int opennpu_hal_switch_ctx(opennpu_hal_t *h, uint32_t ctx) {
     if (!h || !h->reg_read || !h->reg_write || h->no_mmu || ctx > 3) return ARG;
     int rc = check_idle(h, true);
     if (rc) return rc;
+    uint32_t ctrl = rd(h, MMU_CTRL);
+    if (h->mmu_reset_seen || (h->mmu_was_enabled && !(ctrl & 1U))) {
+        /* Unexpected loss of MMU enable (external PL reset cleared all 4 HW banks).
+         * Latch mmu_reset_seen until a full program_mmu_ctx() reprograms and verifies a bank. */
+        h->cached = false;
+        h->mmu_was_enabled = false;
+        h->mmu_reset_seen = true;
+        memset(h->ctx_valid, 0, sizeof(h->ctx_valid));
+        return IO;
+    }
     h->cached = false;
-    return checked_write(h, MMU_CTRL, active_ctrl(ctx));
+    rc = checked_write(h, MMU_CTRL, active_ctrl(ctx));
+    if (rc) return rc;
+    h->mmu_was_enabled = true;
+    if (h->ctx_valid[ctx]) {
+        h->cached_ctx = ctx;
+        h->slot_table_hash = h->ctx_hash[ctx];
+        memcpy(h->cached_entries, h->ctx_entries[ctx], sizeof(h->cached_entries));
+        h->cached = true;
+    }
+    return 0;
 }
 
 int opennpu_hal_disable_mmu(opennpu_hal_t *h) {
@@ -288,6 +307,9 @@ int opennpu_hal_disable_mmu(opennpu_hal_t *h) {
     int rc = opennpu_hal_check_clean_idle(h);
     if (rc) return rc;
     h->cached = false;
+    h->mmu_was_enabled = false;
+    /* Preserve mmu_reset_seen if latched: disable_mmu() does not verify a fresh 256-entry bank. */
+    memset(h->ctx_valid, 0, sizeof(h->ctx_valid));
     return checked_write(h, MMU_CTRL, 0);
 }
 
@@ -312,22 +334,52 @@ int opennpu_hal_program_mmu_ctx(opennpu_hal_t *h, const struct opennpu_slot_tabl
     rc = check_idle(h, true);
     if (rc) return rc;
     uint32_t ctrl = rd(h, MMU_CTRL);
-    if (h->cached && enable_now && ctrl == active_ctrl(ctx) && ctx == h->cached_ctx &&
-        hash == h->slot_table_hash && !memcmp(h->cached_entries, entries, sizeof(entries)))
+    /*
+     * Never trust cached HW context tables when translation is unexpectedly
+     * disabled (MMU_CTRL[0]==0): an external PL reset clears MMU_CTRL and all
+     * four Seg-MMU SRAM banks in RTL (opennpu_seg_mmu.sv), so invalidate all
+     * cached contexts and force a full 256-entry readback-verified reprogram.
+     */
+    if (!(ctrl & 1U)) {
+        if (h->mmu_was_enabled) h->mmu_reset_seen = true;
+        h->cached = false;
+        h->mmu_was_enabled = false;
+        memset(h->ctx_valid, 0, sizeof(h->ctx_valid));
+    }
+    bool ctx_match = h->ctx_valid[ctx] && hash == h->ctx_hash[ctx] &&
+                     !memcmp(h->ctx_entries[ctx], entries, sizeof(entries));
+    if (ctx_match) {
+        if (enable_now) {
+            if (ctrl == active_ctrl(ctx)) {
+                h->cached_ctx = ctx;
+                h->slot_table_hash = hash;
+                memcpy(h->cached_entries, entries, sizeof(entries));
+                h->cached = true;
+                return 0;
+            }
+            /* Warm context switch: table is already verified in HW ctx, switch via 1 CSR write. */
+            return opennpu_hal_switch_ctx(h, ctx);
+        }
+        h->cached = false;
+        if (((ctrl >> 4) & 3U) != ctx) {
+            if (checked_write(h, MMU_CTRL, (ctrl & 7U) | (ctx << 4))) return IO;
+        }
         return 0;
+    }
 
     h->cached = false;
+    h->ctx_valid[ctx] = false;
     if (checked_write(h, MMU_CTRL, (ctrl & 7U) | (ctx << 4))) return IO;
     /* Also invalidate and verify every trailing entry of a shorter image. */
     for (unsigned i = 0; i < 256; ++i)
         if (checked_write(h, WINDOW + 4U*i, entries[i])) return IO;
+    h->ctx_hash[ctx] = hash;
+    memcpy(h->ctx_entries[ctx], entries, sizeof(entries));
+    h->ctx_valid[ctx] = true;
     if (enable_now) {
+        h->mmu_reset_seen = false;
         rc = opennpu_hal_switch_ctx(h, ctx);
         if (rc) return rc;
-        h->cached_ctx = ctx;
-        h->slot_table_hash = hash;
-        memcpy(h->cached_entries, entries, sizeof(entries));
-        h->cached = true;
     }
     return 0;
 }
@@ -389,11 +441,11 @@ static int await_completion(opennpu_hal_t *h, const opennpu_hal_task_t *task, op
     bool seen = false;
     for (uint64_t left = poll_budget(task); left; --left) {
         r->status = rd(h, STATUS);
-        if (now_ns() >= until) break;
         if (r->status & (DONE | FATAL_BIT | REJECTED)) {
             seen = true;
             break;
         }
+        if (now_ns() >= until) break;
         if (h->poll_hook) h->poll_hook(h->user);
     }
     snapshot(h, r);
@@ -431,7 +483,6 @@ static int await_drain(opennpu_hal_t *h, const opennpu_hal_task_t *task, opennpu
         if (diag) r->late_diag = diag;
         if ((r->post_status & (FATAL_BIT | REJECTED)) ||
             !(r->post_mmu_status & INIT_DONE)) return CORE_FATAL;
-        if (now_ns() >= until) break;
         if (!(r->post_status & 0x1fU) &&
             (r->post_mmu_status & 0x406U) == INIT_DONE) {
             /* Read again after the last outstanding AXI response. */
@@ -444,6 +495,7 @@ static int await_drain(opennpu_hal_t *h, const opennpu_hal_task_t *task, opennpu
             }
             if (!(r->post_mmu_status & INIT_DONE)) return INIT;
         }
+        if (now_ns() >= until) break;
         if (h->poll_hook) h->poll_hook(h->user);
     }
     if (!r->drained) {
@@ -489,6 +541,21 @@ int opennpu_hal_dispatch_once(opennpu_hal_t *h, const opennpu_hal_task_t *task, 
     r->mmu_status = sample_mmu(h, r);
     r->first_err_diag = rd(h, DIAG);
     if (idle_gate(h, r->status, r->mmu_status, r->first_err_diag, true)) return IO;
+    /* Re-verify live MMU enable and active context right before arming DMA/START so an
+     * external PL reset between program_mmu_ctx and dispatch_once can NEVER issue
+     * untranslated pass-through DMA outside allocated slots (including across retries!). */
+    if (!h->no_mmu && (h->mmu_reset_seen || h->mmu_was_enabled || h->cached)) {
+        uint32_t mctrl = rd(h, MMU_CTRL);
+        if (h->mmu_reset_seen || !(mctrl & 1U) ||
+            (h->cached && (((mctrl >> 1) & 3U) != h->cached_ctx ||
+                           !h->ctx_valid[h->cached_ctx]))) {
+            h->cached = false;
+            h->mmu_was_enabled = false;
+            h->mmu_reset_seen = true;
+            memset(h->ctx_valid, 0, sizeof(h->ctx_valid));
+            return IO;
+        }
+    }
     if (!h->no_dma && h->dma_begin(h->user)) return IO;
     r->armed = true;
     r->quiescent = false;
@@ -539,6 +606,7 @@ int opennpu_hal_clear_expected_fault(opennpu_hal_t *h, const opennpu_hal_result_
         rd(h, FAULT_VA) != h->poison_va || rd(h, DIAG) != h->poison_diag ||
         rd(h, DONE_TAG) != h->pending_tag) return IO;
     h->poison_pending = h->cached = false;
+    memset(h->ctx_valid, 0, sizeof(h->ctx_valid));
     h->quarantined = true;
     uint32_t ctrl = rd(h, MMU_CTRL);
     if (wr(h, MMU_CTRL, ctrl | FAULT_CLEAR) || (rd(h, MMU_STATUS) & 0x407U) != INIT_DONE)
@@ -546,6 +614,46 @@ int opennpu_hal_clear_expected_fault(opennpu_hal_t *h, const opennpu_hal_result_
     h->recovery_diag = h->poison_diag;
     h->recovery_tag = h->pending_tag;
     h->quarantined = false;
+    return 0;
+}
+
+int opennpu_hal_arm_sticky_diag_recovery(opennpu_hal_t *h, const opennpu_hal_result_t *r) {
+    if (!h || !h->reg_read || !r || h->quarantined || h->poison_pending ||
+        h->late_done || h->late_drain) return ARG;
+    if (!r->quiescent || !r->acked || !r->drained || r->timed_out || r->mmu_fault_status)
+        return IO;
+    uint32_t st = rd(h, STATUS);
+    uint32_t mst = mmu_status(h);
+    if ((st & 0x1fU) || (mst & 0x407U) != INIT_DONE) return IO;
+    uint32_t diag = rd(h, DIAG);
+    uint32_t dtag = rd(h, DONE_TAG);
+    if (!diag) return 0;
+    uint32_t exp_diag = r->first_err_diag ? r->first_err_diag : r->late_diag;
+    if (dtag != r->done_tag || (exp_diag && diag != exp_diag)) return IO;
+    h->recovery_diag = diag;
+    h->recovery_tag = dtag;
+    return 0;
+}
+
+int opennpu_hal_arm_sticky_diag_recovery_from_csr(opennpu_hal_t *h, uint32_t *out_diag,
+                                                  uint32_t *out_done_status, uint32_t *out_done_tag) {
+    if (!h || !h->reg_read || h->quarantined || h->poison_pending ||
+        h->late_done || h->late_drain) return ARG;
+    uint32_t st = rd(h, STATUS);
+    uint32_t mst = mmu_status(h);
+    /* Strictly require clean idle core (no BUSY/DONE/FATAL/REJECTED/ACK_PEND) and
+     * clean initialized MMU (no FAULT, no INFLIGHT, INIT_DONE set). */
+    if ((st & 0x1fU) || (mst & 0x407U) != INIT_DONE) return IO;
+    uint32_t diag = rd(h, DIAG);
+    uint32_t dstat = rd(h, DONE_STATUS);
+    uint32_t dtag = rd(h, DONE_TAG);
+    if (out_diag) *out_diag = diag;
+    if (out_done_status) *out_done_status = dstat;
+    if (out_done_tag) *out_done_tag = dtag;
+    if (diag) {
+        h->recovery_diag = diag;
+        h->recovery_tag = dtag;
+    }
     return 0;
 }
 

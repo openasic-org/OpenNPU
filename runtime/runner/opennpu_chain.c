@@ -1633,6 +1633,7 @@ typedef struct {
     const char      *mock_boot_id;
     opennpu_mem_backend_t backend;
     uint32_t         ctx_id;
+    bool             ctx_id_set;
     uint32_t         pa_w;
     uint32_t         expected_ports;
     uint32_t         mock_ports;
@@ -1650,6 +1651,7 @@ typedef struct {
     uint32_t         ro_poison_va;
     bool             no_power;
     bool             mock;
+    bool             recover_sticky_diag;
     double           total_gops;
     uint64_t         tokens;
     input_patch_t    patches[MAX_PATCH_INPUTS];
@@ -2079,8 +2081,22 @@ static int cmd_run_task(const run_opts_t *o) {
     uint32_t hw_n_ctx   = (hw_mmu_cap >> 24) & 0xFU;
     bool mmu_present = true;
 
-    /* Confirm hardware is completely idle AND fault-free BEFORE allocating or writing DMA memory */
-    if (!hw_verify_idle_and_clean(h, mmu_present)) {
+    /* Confirm hardware is completely idle AND fault-free BEFORE allocating or writing DMA memory.
+     * In explicit recover-sticky-diag mode, permit ONLY quiescent sticky FIRST_ERR_DIAG (0x098)
+     * recovery (STATUS==0x00, MMU_STATUS==0x400, !quarantined) via one verified clean smoke task. */
+    uint32_t rec_pre_diag = 0U, rec_pre_done = 0U, rec_pre_tag = 0U;
+    if (o->recover_sticky_diag) {
+        if (o->mock) {
+            h->mock_hw.first_err_diag = o->mock_inject_err_diag;
+            h->mock_hw.done_status    = o->mock_inject_done_status;
+            if (o->mock_inject_core_status) h->mock_hw.status = o->mock_inject_core_status;
+            if (o->mock_inject_mmu_status)  h->mock_hw.mmu_status = o->mock_inject_mmu_status;
+        }
+        if (opennpu_hal_arm_sticky_diag_recovery_from_csr(&h->hal, &rec_pre_diag, &rec_pre_done, &rec_pre_tag) != 0) {
+            fprintf(stderr, "ERROR: recover-sticky-diag refused (hardware is busy, fatal, or MMU-faulted)\n");
+            goto cleanup;
+        }
+    } else if (!hw_verify_idle_and_clean(h, mmu_present)) {
         fprintf(stderr, "ERROR: NPU/MMU is not idle/fault-free before buffer setup; aborting\n");
         goto cleanup;
     }
@@ -2301,10 +2317,14 @@ static int cmd_run_task(const run_opts_t *o) {
             run_ok = false;
             break;
         }
-        if (o->mock) {
+        if (o->mock && !o->recover_sticky_diag) {
             h->mock_inject_en   = (o->mock_inject_done_status != 0U || o->mock_inject_err_diag != 0U);
             h->mock_inject_done = o->mock_inject_done_status;
             h->mock_inject_diag = o->mock_inject_err_diag;
+        } else if (o->mock) {
+            h->mock_inject_en   = false;
+            h->mock_inject_done = 0U;
+            h->mock_inject_diag = 0U;
         }
         opennpu_hal_result_t result = {0};
         bool clean_done = hw_dispatch(h, (uint32_t)table_va64, (uint32_t)meta.pages,
@@ -2343,6 +2363,11 @@ static int cmd_run_task(const run_opts_t *o) {
         }
         /* Strictly enforce BOTH done_status == 0 AND first_err_diag == 0! */
         if (!clean_done || done_status != 0U || first_err_diag != 0U) {
+            run_ok = false;
+            break;
+        }
+        if (o->recover_sticky_diag && opennpu_hal_check_clean_idle(&h->hal) != 0) {
+            fprintf(stderr, "ERROR: recover-sticky-diag clean smoke did not restore clean idle CSRs\n");
             run_ok = false;
             break;
         }
@@ -2469,17 +2494,19 @@ static int cmd_run_task(const run_opts_t *o) {
     char jbuf[2560];
     int jn = snprintf(
         jbuf, sizeof(jbuf),
-        "{\"mode\":\"run-task\",\"provenance\":\"%s\",\"mock\":%s,\"passed\":%s,\"backend\":\"%s\","
+        "{\"mode\":\"%s\",\"provenance\":\"%s\",\"mock\":%s,\"passed\":%s,\"backend\":\"%s\","
         "\"pa_w\":%u,\"n_ports\":%u,\"expected_ports\":%u,\"n_ctx\":%u,"
         "\"active_ctx\":%u,\"slots\":%u,\"ro_slots\":%u,\"min_writable_slot\":%u,\"repeat\":%u,"
         "\"task_cycles\":%" PRIu64 ",\"total_cycles\":%" PRIu64 ",\"cycles_per_run\":%.3f,"
         "\"fetch_bytes\":%" PRIu64 ",\"fetch_bytes_per_run\":%.3f,\"wall_ms\":%.3f,"
         "\"sha256\":\"%s\",\"byte_exact_match\":%s,"
         "\"mmu_fault_status\":\"0x%08x\",\"mmu_fault_va\":\"0x%08x\",\"done_status\":\"0x%08x\",\"first_err_diag\":\"0x%08x\",\"ro_poison_caught\":%s,"
+        "\"pre_diag\":\"0x%08x\",\"pre_done_status\":\"0x%08x\",\"post_diag\":\"0x%08x\",\"post_done_status\":\"0x%08x\",\"quiescent\":%s,"
         "\"weight_sync_calls\":%" PRIu64 ",\"decode_weight_sync_calls\":%" PRIu64 ",\"act_sync_calls\":%" PRIu64 ","
         "\"power_w\":%s,\"energy_mj\":%s,\"gops_per_w\":%s,\"tok_per_w\":%s,"
         "\"power_degraded\":%s,\"power_sample_count\":%" PRIu64 ",\"power_missing_samples\":%" PRIu64 ","
         "\"power_duration_s\":%.6f,\"power_rail_count\":%zu}",
+        o->recover_sticky_diag ? "recover-sticky-diag" : "run-task",
         o->mock ? "mock_simulation" : "zcu102_real_silicon",
         o->mock ? "true" : "false",
         run_ok ? "true" : "false",
@@ -2491,6 +2518,7 @@ static int cmd_run_task(const run_opts_t *o) {
         out_sha,
         (has_expected && !o->mock) ? (byte_exact ? "true" : "false") : "null",
         mmu_fault_status, mmu_fault_va, last_done_status, last_first_err_diag, ro_poison_caught ? "true" : "false",
+        rec_pre_diag, rec_pre_done, last_first_err_diag, last_done_status, h->dma_quiescent ? "true" : "false",
         h->weight_sync_calls, h->decode_weight_sync_calls, h->act_sync_calls,
         opennpu_power_metric(watts, power_ok, power_w, 4),
         opennpu_power_metric(energy, power_ok, energy_mj, 4),
@@ -3360,6 +3388,8 @@ static void print_usage(void) {
         "      [--mock [--mock-ports 4|6]] [--json-out FILE]\n"
         "  opennpu-chain recover-quarantine --phase verify-quiescent|finalize [--uio auto|/dev/uioN] [--expected-ports 6] [--pa-w 40]\n"
         "      [--mock --lock-file P --quarantine-file P [--mock-boot-id ID] [--mock-ports 4|6]] [--json-out FILE]\n"
+        "  opennpu-chain recover-sticky-diag --image BIN --task-json JSON [--expected-task-sha256 SHA256]\n"
+        "      [--uio auto|/dev/uioN] [--mem-dev /dev/opennpu_mem] [--expected-ports 6] [--pa-w 40] [--json-out FILE]\n"
         "  opennpu-chain selftest-segmmu --image BIN --task-json JSON --expected-out BIN\n"
         "      [--poison-image BIN --poison-task-json JSON] [--ro-poison-va HEX]\n"
         "      [--uio auto|/dev/uioN] [--mem-dev /dev/opennpu_mem] [--expected-ports 6] [--pa-w 40] [--json-out FILE]\n"
@@ -3479,6 +3509,7 @@ int main(int argc, char **argv) {
             if (!(val = take_val(argc, argv, &i)) || !parse_u32_arg(val, &o.repeat, 10) || o.repeat == 0U) return 2;
         } else if (strcmp(argv[i], "--ctx") == 0) {
             if (!(val = take_val(argc, argv, &i)) || !parse_u32_arg(val, &o.ctx_id, 10) || o.ctx_id >= 4U) return 2;
+            o.ctx_id_set = true;
         } else if (strcmp(argv[i], "--pa-w") == 0) {
             if (!(val = take_val(argc, argv, &i)) || !parse_u32_arg(val, &o.pa_w, 10) ||
                 (o.pa_w != OPENNPU_PA_W_ZCU102 && o.pa_w != OPENNPU_PA_W_VU13P)) return 2;
@@ -3548,6 +3579,17 @@ int main(int argc, char **argv) {
     }
     if (strcmp(subcmd, "recover-quarantine") == 0) {
         return cmd_recover_quarantine(&o);
+    }
+    if (strcmp(subcmd, "recover-sticky-diag") == 0) {
+        if (o.num_patches > 0U || o.ro_poison_en) return 2;
+        if (!o.mock && (!o.expected_task_sha256 || !is_valid_sha256_hex(o.expected_task_sha256))) {
+            fprintf(stderr, "ERROR: real-hardware recover-sticky-diag requires --expected-task-sha256\n");
+            return 2;
+        }
+        o.recover_sticky_diag = true;
+        o.no_power = true;
+        o.repeat = 1U;
+        return cmd_run_task(&o);
     }
     if (strcmp(subcmd, "selftest-segmmu") == 0 || strcmp(subcmd, "--selftest-segmmu") == 0) {
         return cmd_selftest_segmmu(&o);
