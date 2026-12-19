@@ -28,7 +28,7 @@ jobs:
       - name: Install OpenNPU and test dependencies
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install -e . numpy onnx
+          python3 -m pip install -e . numpy onnx pillow
       - name: Run unit, release, and integration suites
         run: |
           PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -t . -v
