@@ -31,7 +31,7 @@ pip install -e ".[host,recipes]"  # Optional: add Hugging Face / TorchVision rec
 
 ## 3. Adding a Custom Operator or Customizing a Schedule
 
-See [`examples/custom_op/`](https://github.com/yanxi-lin/OpenNPU/tree/main/examples/custom_op/) for a hands-on guide covering:
+See [`examples/custom_op/`](https://github.com/openasic-org/OpenNPU/tree/main/examples/custom_op/) for a hands-on guide covering:
 - Mapping a new PyTorch/ONNX op in `python/opennpu/frontend/`
 - Emitting a parameterized 64-bit VPU microprogram in `python/opennpu/lowering/vpu_microcode.py`
 - Verifying against an independent pre-lowering source oracle + `opennpu verify ./bundle --strict` + Verilator (`make sim`).

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://yanxi-lin.github.io/OpenNPU/?lang=zh"><img src="https://img.shields.io/badge/%E4%BA%A4%E4%BA%92%E5%AE%98%E7%BD%91_%26_%E5%B8%95%E7%B4%AF%E6%89%98%E6%A6%9C%E5%8D%95-yanxi--lin.github.io-B8563A.svg" alt="交互官网与帕累托榜单"/></a>
+  <a href="https://openasic-org.github.io/OpenNPU/?lang=zh"><img src="https://img.shields.io/badge/%E4%BA%A4%E4%BA%92%E5%AE%98%E7%BD%91_%26_%E5%B8%95%E7%B4%AF%E6%89%98%E6%A6%9C%E5%8D%95-openasic--org.github.io-B8563A.svg" alt="交互官网与帕累托榜单"/></a>
   <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt"><img src="https://img.shields.io/badge/HuggingFace-%E9%A2%84%E7%BC%96%E8%AF%91%E5%8C%85-f59e0b.svg" alt="HuggingFace 预编译包"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-2563eb.svg" alt="License"/></a>
   <img src="https://img.shields.io/badge/Release-v1.1.0-1d4ed8.svg" alt="Release v1.1.0"/>
@@ -15,8 +15,8 @@
 <p align="center">
   <b>由复旦大学 VIPLAB 与 StarSilicon 联合开发</b> · 主要作者：林言熙（<code>linyx0714@gmail.com</code>）<br/>
   <a href="README.md">English README</a> ·
-  <a href="https://yanxi-lin.github.io/OpenNPU/?lang=zh">交互官网</a> ·
-  <a href="https://yanxi-lin.github.io/OpenNPU/?lang=zh#leaderboard">帕累托榜单</a> ·
+  <a href="https://openasic-org.github.io/OpenNPU/?lang=zh">交互官网</a> ·
+  <a href="https://openasic-org.github.io/OpenNPU/?lang=zh#leaderboard">帕累托榜单</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/simulation.md">无板仿真</a> ·
   <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">预编译模型全家桶 (HF)</a>
@@ -72,7 +72,7 @@ PyTorch 和 ONNX 前端把任意静态计算图转换为统一 Graph IR。零特
 > **运行环境说明**：Linux（Ubuntu 22.04/24.04）原生支持全栈流程（Ubuntu 24.04 建议安装 Verilator `>= 5.026`）。**Windows 用户**可在原生 PowerShell 直接运行 `opennpu compile` 与 `opennpu verify`；如需运行 C11 运行时（`make build`）、`--backend mock` 与 Verilator RTL 仿真，推荐使用 **WSL2（Ubuntu）** 或 Linux Docker 容器。
 
 ```bash
-git clone https://github.com/yanxi-lin/OpenNPU.git && cd OpenNPU
+git clone https://github.com/openasic-org/OpenNPU.git && cd OpenNPU
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e ".[host]"
@@ -118,14 +118,14 @@ pip install -e ".[board]"
 make build && make driver
 
 # 默认部署 140/280 MHz 比特流
-opennpu fetch --source github --repo yanxi-lin/OpenNPU --pack hardware --sums SHA256SUMS --packs-dir ./prebuilt_packs
+opennpu fetch --source github --repo openasic-org/OpenNPU --pack hardware --sums SHA256SUMS --packs-dir ./prebuilt_packs
 sudo ./fpga/zcu102/scripts/board_up.sh --execute --owner "$USER" --profile 140m
 opennpu doctor --backend zcu102
 
 # 可选：零模型重编译热切换至 160/320 MHz 比特流（从 GitHub Release v1.1.0 拉取并校验）
 sudo ./fpga/zcu102/scripts/board_down.sh --execute
 ./fpga/zcu102/scripts/fetch_bitstream.sh --freq-profile 160 \
-  --url https://github.com/yanxi-lin/OpenNPU/releases/download/v1.1.0/opennpu-zcu102-160m.bit.bin \
+  --url https://github.com/openasic-org/OpenNPU/releases/download/v1.1.0/opennpu-zcu102-160m.bit.bin \
   --expected-sha256 1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd
 sudo ./fpga/zcu102/scripts/board_up.sh --execute --owner "$USER" --allow-known-static-pl \
   --profile 160m --sha256 1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd
@@ -219,7 +219,7 @@ OpenNPU/
 
 欢迎提交可复现的 ZCU102 测试结果。
 
-- 在[交互榜单](https://yanxi-lin.github.io/OpenNPU/?lang=zh#leaderboard)查看负载与回执，生成 JSON 草稿并补全证据。
+- 在[交互榜单](https://openasic-org.github.io/OpenNPU/?lang=zh#leaderboard)查看负载与回执，生成 JSON 草稿并补全证据。
 - 本地运行 `python3 benchmarks/verify_submission.py benchmarks/submissions/<your_id>.json`；
 - 提交 PR 至 [`benchmarks/submissions/`](benchmarks/submissions/)（规则详见 [`benchmarks/README.md`](benchmarks/README.md)）。
 

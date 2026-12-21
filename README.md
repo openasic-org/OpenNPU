@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://yanxi-lin.github.io/OpenNPU/"><img src="https://img.shields.io/badge/Website_%26_Leaderboard-yanxi--lin.github.io-B8563A.svg" alt="Interactive Website and Pareto Leaderboard"/></a>
+  <a href="https://openasic-org.github.io/OpenNPU/"><img src="https://img.shields.io/badge/Website_%26_Leaderboard-openasic--org.github.io-B8563A.svg" alt="Interactive Website and Pareto Leaderboard"/></a>
   <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt"><img src="https://img.shields.io/badge/HuggingFace-Prebuilt_Packs-f59e0b.svg" alt="HuggingFace Prebuilt"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-2563eb.svg" alt="License"/></a>
   <img src="https://img.shields.io/badge/Release-v1.1.0-1d4ed8.svg" alt="Release v1.1.0"/>
@@ -15,8 +15,8 @@
 <p align="center">
   <b>Jointly developed by VIPLAB (Fudan University) &amp; StarSilicon</b> · Lead Author: Yanxi Lin (<code>linyx0714@gmail.com</code>)<br/>
   <a href="README_ZH.md">中文文档 (README_ZH.md)</a> ·
-  <a href="https://yanxi-lin.github.io/OpenNPU/">Website</a> ·
-  <a href="https://yanxi-lin.github.io/OpenNPU/#leaderboard">Pareto leaderboard</a> ·
+  <a href="https://openasic-org.github.io/OpenNPU/">Website</a> ·
+  <a href="https://openasic-org.github.io/OpenNPU/#leaderboard">Pareto leaderboard</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="docs/simulation.md">Simulate without a board</a> ·
   <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">Prebuilt packs (HF)</a>
@@ -72,7 +72,7 @@ The PyTorch and ONNX frontends lower arbitrary static graphs to a shared IR. The
 > **Platform Note**: Linux (Ubuntu 22.04/24.04) is natively supported for the full stack (install Verilator `>= 5.026` on Ubuntu 24.04). On **Windows**, `opennpu compile` and `opennpu verify` run natively, while C11 runtime builds (`make build`), `--backend mock`, and cycle-accurate Verilator RTL simulation run cleanly inside **WSL2 (Ubuntu)** or Docker.
 
 ```bash
-git clone https://github.com/yanxi-lin/OpenNPU.git && cd OpenNPU
+git clone https://github.com/openasic-org/OpenNPU.git && cd OpenNPU
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e ".[host]"
@@ -118,14 +118,14 @@ pip install -e ".[board]"
 make build && make driver
 
 # Default 140/280 MHz bitstream
-opennpu fetch --source github --repo yanxi-lin/OpenNPU --pack hardware --sums SHA256SUMS --packs-dir ./prebuilt_packs
+opennpu fetch --source github --repo openasic-org/OpenNPU --pack hardware --sums SHA256SUMS --packs-dir ./prebuilt_packs
 sudo ./fpga/zcu102/scripts/board_up.sh --execute --owner "$USER" --profile 140m
 opennpu doctor --backend zcu102
 
 # Optional zero-recompile hot-swap to 160/320 MHz bitstream (GitHub Release v1.1.0 asset)
 sudo ./fpga/zcu102/scripts/board_down.sh --execute
 ./fpga/zcu102/scripts/fetch_bitstream.sh --freq-profile 160 \
-  --url https://github.com/yanxi-lin/OpenNPU/releases/download/v1.1.0/opennpu-zcu102-160m.bit.bin \
+  --url https://github.com/openasic-org/OpenNPU/releases/download/v1.1.0/opennpu-zcu102-160m.bit.bin \
   --expected-sha256 1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd
 sudo ./fpga/zcu102/scripts/board_up.sh --execute --owner "$USER" --allow-known-static-pl \
   --profile 160m --sha256 1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd
@@ -219,7 +219,7 @@ OpenNPU/
 
 Building an FPGA NPU on ZCU102? OpenNPU hosts an open, anti-spoofing **Pareto Leaderboard** comparing throughput, efficiency, resource footprint, and architectural generality across verified hardware submissions.
 
-- Explore the [interactive leaderboard](https://yanxi-lin.github.io/OpenNPU/#leaderboard) and generate a JSON draft.
+- Explore the [interactive leaderboard](https://openasic-org.github.io/OpenNPU/#leaderboard) and generate a JSON draft.
 - Read the rules & verify locally: `python3 benchmarks/verify_submission.py benchmarks/submissions/<your_entry>.json`
 - Open a PR to [`benchmarks/submissions/`](benchmarks/submissions/) — see [`benchmarks/README.md`](benchmarks/README.md).
 

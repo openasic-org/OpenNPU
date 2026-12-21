@@ -18,7 +18,7 @@
     <a href="#results" data-en="Results" data-zh="实测图版">Results</a>
     <a href="#quickstart" data-en="Quickstart" data-zh="快速开始">Quickstart</a>
     <a href="#docs" data-en="Docs" data-zh="文档">Docs</a>
-    <a href="https://github.com/yanxi-lin/OpenNPU">GitHub ↗</a>
+    <a href="https://github.com/openasic-org/OpenNPU">GitHub ↗</a>
     <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">Hugging Face ↗</a>
   </nav>
   <button id="langBtn" lang="zh-CN">中文</button>
@@ -96,7 +96,7 @@
 <section id="results"><div class="eyebrow">03 &nbsp; / &nbsp; <span data-en="Technical plates" data-zh="技术图版">Technical plates</span></div>
 <div class="sec-head"><div><h2 data-en="Measurements and models" data-zh="实测与建模">Measurements and models</h2>
 <p data-en="Explore hardware measurements, decode projections and a separate pre-silicon roofline model." data-zh="分别查看整网实测、解码核逐层投影和上板前的 Roofline 标定模型。">Explore hardware measurements, decode projections and a separate pre-silicon roofline model.</p></div>
-<a href="https://github.com/yanxi-lin/OpenNPU/tree/main/benchmarks/receipts" data-en="Board receipts ↗" data-zh="实板回执 ↗">Board receipts ↗</a></div>
+<a href="https://github.com/openasic-org/OpenNPU/tree/main/benchmarks/receipts" data-en="Board receipts ↗" data-zh="实板回执 ↗">Board receipts ↗</a></div>
 <div id="vizTabs">
   <button class="pill-tab" data-viz="v-sil" aria-pressed="true"><span data-en="Latency &amp; power" data-zh="时延与功耗">Latency &amp; power</span></button>
   <button class="pill-tab" data-viz="v-llm" aria-pressed="false"><span data-en="Decode" data-zh="解码效率">Decode</span></button>
@@ -111,7 +111,7 @@
 <div class="viz-pane" id="v-vis" hidden><button class="zoom" data-alt-en="PyTorch reference, 77-stage FPGA output and 20-step latent with offline decoding." data-alt-zh="依次为 PyTorch 参考、FPGA 77 阶段输出、20 步硬件潜变量离线解码。"><img src="assets/visage_silicon_gallery.png" alt="PyTorch reference, 77-stage FPGA output and 20-step latent with offline decoding." loading="lazy"><span aria-hidden="true">＋</span></button><div class="caption"><span data-en="PyTorch reference, 77-stage FPGA output and 20-step latent with offline decoding." data-zh="依次为 PyTorch 参考、FPGA 77 阶段输出、20 步硬件潜变量离线解码。">PyTorch reference, 77-stage FPGA output and 20-step latent with offline decoding.</span> <a href="assets/visage_silicon_gallery.png" data-en="Open original ↗" data-zh="打开原图 ↗">Open original ↗</a></div></div>
 </section>
 <section id="quickstart"><div class="eyebrow">04 &nbsp; / &nbsp; <span data-en="Quickstart" data-zh="快速开始">Quickstart</span></div><div class="sec-head"><div><h2 data-en="Start without a board" data-zh="从无板仿真开始">Start without a board</h2><p data-en="Clone the repository on Linux or WSL2. The first two steps run locally. Use a ZCU102 for the last step." data-zh="在 Linux 或 WSL2 克隆仓库，前两步可在本机完成，第三步需要 ZCU102。">Clone the repository on Linux or WSL2. The first two steps run locally. Use a ZCU102 for the last step.</p></div><a href="simulation.md" data-en="Run RTL simulation →" data-zh="运行 RTL 仿真 →">Run RTL simulation →</a></div>
-<pre class="clone">git clone https://github.com/yanxi-lin/OpenNPU.git &amp;&amp; cd OpenNPU</pre>
+<pre class="clone">git clone https://github.com/openasic-org/OpenNPU.git &amp;&amp; cd OpenNPU</pre>
 <div class="qs-grid">
       <div class="card qs-card">
         <strong data-en="1. Install and verify offline" data-zh="1. 安装并跑通离线演示">1. Install &amp; Offline Verify</strong>
@@ -134,7 +134,7 @@ opennpu compile --recipe resnet18 --dry-run</pre>
       <div class="card qs-card">
         <strong data-en="3. Run on ZCU102 Silicon" data-zh="3. 一键部署并实跑 ZCU102">3. Run on ZCU102 Silicon</strong>
         <pre>opennpu fetch --source github \
-  --repo yanxi-lin/OpenNPU --pack hardware \
+  --repo openasic-org/OpenNPU --pack hardware \
   --sums SHA256SUMS --packs-dir ./prebuilt_packs
 sudo ./fpga/zcu102/scripts/board_up.sh \
   --execute --owner "$USER"
@@ -332,7 +332,7 @@ function detail(e) {
   let out='<strong>'+esc(full)+'</strong><p>'+esc(notes || "")+'</p>';
   out+='<p>'+r.lut.toLocaleString("en-US")+' LUT ('+d.lut_pct+'%) · '+r.bram36+' BRAM36 ('+d.bram_pct+'%) · '+r.dsp+' DSP ('+d.dsp_pct+'%)<br>'+(e.board_power_w==null?'':e.board_power_w.toFixed(2)+' W · ')+e.clock_mhz.toFixed(3)+' MHz · '+e.model_families_supported+tr(" families"," 个家族")+'</p>';
   if(path) {
-    out+='<a target="_blank" rel="noopener" href="https://github.com/yanxi-lin/OpenNPU/blob/main/benchmarks/'+path.split('/').map(encodeURIComponent).join('/')+'">'+tr("Board receipt","实板回执")+' ↗</a> <code>'+esc(path)+'</code><code>SHA-256 '+esc(e.receipt_sha256)+'</code>';
+    out+='<a target="_blank" rel="noopener" href="https://github.com/openasic-org/OpenNPU/blob/main/benchmarks/'+path.split('/').map(encodeURIComponent).join('/')+'">'+tr("Board receipt","实板回执")+' ↗</a> <code>'+esc(path)+'</code><code>SHA-256 '+esc(e.receipt_sha256)+'</code>';
   } else out+='<p>'+esc(e.citation || "")+'</p>';
   box.innerHTML=out;
 }

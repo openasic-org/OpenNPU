@@ -2,8 +2,8 @@
 
 ## Repository Code & First-Party Bitstream Licenses
 
-- **RTL (`rtl/`, `rtl_160m/`), First-Party ZCU102 Bitstreams (`opennpu-zcu102-140m.bit.bin`, `opennpu-zcu102-160m.bit.bin`), FPGA Build Flows (`fpga/`), Compiler (`python/opennpu/`), User-Space Runtime (`runtime/{hal,runner,llama_backend}/`), Benchmarks & Docs**: [Apache License 2.0](https://github.com/yanxi-lin/OpenNPU/blob/main/LICENSE).
-- **Linux Kernel Memory Driver (`runtime/driver/opennpu_mem.c`, `opennpu_mem_uapi.h`)**: [GNU General Public License v2.0 only](https://github.com/yanxi-lin/OpenNPU/blob/main/LICENSES/GPL-2.0-only.txt).
+- **RTL (`rtl/`, `rtl_160m/`), First-Party ZCU102 Bitstreams (`opennpu-zcu102-140m.bit.bin`, `opennpu-zcu102-160m.bit.bin`), FPGA Build Flows (`fpga/`), Compiler (`python/opennpu/`), User-Space Runtime (`runtime/{hal,runner,llama_backend}/`), Benchmarks & Docs**: [Apache License 2.0](https://github.com/openasic-org/OpenNPU/blob/main/LICENSE).
+- **Linux Kernel Memory Driver (`runtime/driver/opennpu_mem.c`, `opennpu_mem_uapi.h`)**: [GNU General Public License v2.0 only](https://github.com/openasic-org/OpenNPU/blob/main/LICENSES/GPL-2.0-only.txt).
 
 ## Prebuilt Model Weight Pack & External Evaluation Policy
 

@@ -21,7 +21,7 @@ sudo fpga/zcu102/scripts/board_down.sh --execute
 # Fetch directly from GitHub Release v1.1.0 (or substitute --local-file ./opennpu-zcu102-160m.bit.bin)
 fpga/zcu102/scripts/fetch_bitstream.sh \
   --freq-profile 160 \
-  --url https://github.com/yanxi-lin/OpenNPU/releases/download/v1.1.0/opennpu-zcu102-160m.bit.bin \
+  --url https://github.com/openasic-org/OpenNPU/releases/download/v1.1.0/opennpu-zcu102-160m.bit.bin \
   --expected-sha256 1c33407fa08100502122652978c70210e4a99e0faa122364faa198e0bf5cf4cd
 
 sudo fpga/zcu102/scripts/board_up.sh \

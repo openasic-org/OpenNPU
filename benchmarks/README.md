@@ -15,7 +15,7 @@ The verifier checks the receipt SHA-256, recomputes latency and throughput from 
 
 ## How to Submit Your Design (3 Steps)
 
-1. **Create your submission JSON** under `benchmarks/submissions/<your_id>.json` (or use the interactive **Submit Your Design** generator in [the live leaderboard](https://yanxi-lin.github.io/OpenNPU/)).
+1. **Create your submission JSON** under `benchmarks/submissions/<your_id>.json` (or use the interactive **Submit Your Design** generator in [the live leaderboard](https://openasic-org.github.io/OpenNPU/)).
 2. **Attach your raw board receipt** under `benchmarks/receipts/` (for Tier-1/2) and run the verifier locally. Substitute your file for the included example.
    ```bash
    python3 benchmarks/verify_submission.py benchmarks/submissions/opennpu-v1-zcu102-resnet18.json

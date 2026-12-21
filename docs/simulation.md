@@ -38,9 +38,9 @@ opennpu verify examples/offline_demo --strict --rtl rtl_160m/sim/build/opennpu_s
 
 ## Release files
 
-The v1.0.0 board assets correspond to [tag v1.0.0](https://github.com/yanxi-lin/OpenNPU/releases/tag/v1.0.0) at `888925117ee89e225e6cb6905ca798790aa8064b`. This compiler update starts from `74a93669085f8016315eacb3474744a73c82ede9` and keeps the RTL tree unchanged. It does not reissue those assets.
+The v1.0.0 board assets correspond to [tag v1.0.0](https://github.com/openasic-org/OpenNPU/releases/tag/v1.0.0) at `888925117ee89e225e6cb6905ca798790aa8064b`. This compiler update starts from `74a93669085f8016315eacb3474744a73c82ede9` and keeps the RTL tree unchanged. It does not reissue those assets.
 
-Download [SHA256SUMS](https://github.com/yanxi-lin/OpenNPU/releases/download/v1.0.0/SHA256SUMS) and [SHA256SUMS.sig](https://github.com/yanxi-lin/OpenNPU/releases/download/v1.0.0/SHA256SUMS.sig) to the checkout. Confirm the Ed25519 public key fingerprint through an independent maintainer channel before trusting the list. The DER public key distributed with the release has SHA-256 `cda793b008053ace812d0ed69dda1dd0263ca92aa13c27c7957517ede1b2bc34`. A fingerprint from the same download alone does not authenticate the publisher. Save the verified DER key as `release-key.der`.
+Download [SHA256SUMS](https://github.com/openasic-org/OpenNPU/releases/download/v1.0.0/SHA256SUMS) and [SHA256SUMS.sig](https://github.com/openasic-org/OpenNPU/releases/download/v1.0.0/SHA256SUMS.sig) to the checkout. Confirm the Ed25519 public key fingerprint through an independent maintainer channel before trusting the list. The DER public key distributed with the release has SHA-256 `cda793b008053ace812d0ed69dda1dd0263ca92aa13c27c7957517ede1b2bc34`. A fingerprint from the same download alone does not authenticate the publisher. Save the verified DER key as `release-key.der`.
 
 ```bash
 openssl pkeyutl -verify -pubin -inkey release-key.der -keyform DER -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
@@ -51,7 +51,7 @@ For Hugging Face, save the [dataset list](https://huggingface.co/datasets/yanxi-
 The starter pack includes the 7bin and 4wave runs. For an offline transfer, replace the GitHub source and repository flags with `--source local --local-dir release_assets`.
 
 ```bash
-opennpu fetch --pack starter --source github --repo yanxi-lin/OpenNPU \
+opennpu fetch --pack starter --source github --repo openasic-org/OpenNPU \
   --sums SHA256SUMS --packs-dir build/packs
 python -m opennpu.board.prebuilt run --mock --pack starter \
   --packs-dir build/packs --runner-bin runtime/build/opennpu-run --out-dir build/starter
@@ -59,7 +59,7 @@ python -m opennpu.board.prebuilt run --mock --pack starter \
 
 ## Compare your own model with FP32
 
-Use a trusted, deterministic factory returning an evaluation-mode model with fixed weights. Replace the [quickstart](https://github.com/yanxi-lin/OpenNPU/tree/main/examples/quickstart/) factory and dimensions below with yours. Generate **one** input and save its independent output before compiling. The example uses CPU FP32. To use a CUDA reference, set `device = "cuda"` on a CUDA host and keep TF32 disabled for the comparison. Export the same weights on CPU.
+Use a trusted, deterministic factory returning an evaluation-mode model with fixed weights. Replace the [quickstart](https://github.com/openasic-org/OpenNPU/tree/main/examples/quickstart/) factory and dimensions below with yours. Generate **one** input and save its independent output before compiling. The example uses CPU FP32. To use a CUDA reference, set `device = "cuda"` on a CUDA host and keep TF32 disabled for the comparison. Export the same weights on CPU.
 
 ```bash
 mkdir -p build
@@ -103,7 +103,7 @@ The first command checks integrity and symbolic memory safety, then simulates ev
 
 ## Check or extend operator coverage
 
-Run `opennpu op-matrix` to see the import cases and restrictions. For a rejected graph, inspect the first unsupported node, its attributes and the static shapes. Follow the [custom operator walkthrough](https://github.com/yanxi-lin/OpenNPU/blob/main/examples/custom_op/README.md) to add an importer case and a lowering. Include a rejected variant, regenerate the matrix, then repeat strict verification and the independent FP32 comparison. See the [compiler guide](compiler.md) for partitioning and scheduling.
+Run `opennpu op-matrix` to see the import cases and restrictions. For a rejected graph, inspect the first unsupported node, its attributes and the static shapes. Follow the [custom operator walkthrough](https://github.com/openasic-org/OpenNPU/blob/main/examples/custom_op/README.md) to add an importer case and a lowering. Include a rejected variant, regenerate the matrix, then repeat strict verification and the independent FP32 comparison. See the [compiler guide](compiler.md) for partitioning and scheduling.
 
 
 For physical execution, transfer the complete bundle directory to the board, install matching Linux kernel headers and a C/C++ toolchain, then follow the [ZCU102 guide](zcu102.md).
