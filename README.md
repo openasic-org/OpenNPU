@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://openasic-org.github.io/OpenNPU/"><img src="https://img.shields.io/badge/Website_%26_Leaderboard-openasic--org.github.io-B8563A.svg" alt="Interactive Website and Pareto Leaderboard"/></a>
+  <a href="http://openasic.org/category/11/opennpu"><img src="https://img.shields.io/badge/Support_Forum-OpenASIC_Community-0ea5e9.svg" alt="OpenASIC Technical Support Forum"/></a>
   <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt"><img src="https://img.shields.io/badge/HuggingFace-Prebuilt_Packs-f59e0b.svg" alt="HuggingFace Prebuilt"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-2563eb.svg" alt="License"/></a>
   <img src="https://img.shields.io/badge/Release-v1.1.0-1d4ed8.svg" alt="Release v1.1.0"/>
@@ -17,6 +18,7 @@
   <a href="README_ZH.md">中文文档 (README_ZH.md)</a> ·
   <a href="https://openasic-org.github.io/OpenNPU/">Website</a> ·
   <a href="https://openasic-org.github.io/OpenNPU/#leaderboard">Pareto leaderboard</a> ·
+  <a href="http://openasic.org/category/11/opennpu">Support Forum</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="docs/simulation.md">Simulate without a board</a> ·
   <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">Prebuilt packs (HF)</a>
@@ -222,6 +224,13 @@ Building an FPGA NPU on ZCU102? OpenNPU hosts an open, anti-spoofing **Pareto Le
 - Explore the [interactive leaderboard](https://openasic-org.github.io/OpenNPU/#leaderboard) and generate a JSON draft.
 - Read the rules & verify locally: `python3 benchmarks/verify_submission.py benchmarks/submissions/<your_entry>.json`
 - Open a PR to [`benchmarks/submissions/`](benchmarks/submissions/) — see [`benchmarks/README.md`](benchmarks/README.md).
+
+---
+
+## Technical Support & Community
+
+- **Official Technical Support Forum (OpenASIC)**: http://openasic.org/category/11/opennpu — ask questions on RTL, Verilator simulation, model compilation, and ZCU102 bring-up, or share your designs with the OpenASIC community.
+- **Bug Reports & Pull Requests**: [GitHub Issues](https://github.com/openasic-org/OpenNPU/issues)
 
 ---
 

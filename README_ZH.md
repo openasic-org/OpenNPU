@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://openasic-org.github.io/OpenNPU/?lang=zh"><img src="https://img.shields.io/badge/%E4%BA%A4%E4%BA%92%E5%AE%98%E7%BD%91_%26_%E5%B8%95%E7%B4%AF%E6%89%98%E6%A6%9C%E5%8D%95-openasic--org.github.io-B8563A.svg" alt="交互官网与帕累托榜单"/></a>
+  <a href="http://openasic.org/category/11/opennpu"><img src="https://img.shields.io/badge/%E6%8A%80%E6%9C%AF%E6%94%AF%E6%8C%81%E8%AE%BA%E5%9D%9B-OpenASIC_%E7%A4%BE%E5%8C%BA-0ea5e9.svg" alt="OpenASIC 技术支持论坛"/></a>
   <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt"><img src="https://img.shields.io/badge/HuggingFace-%E9%A2%84%E7%BC%96%E8%AF%91%E5%8C%85-f59e0b.svg" alt="HuggingFace 预编译包"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0%20%2F%20GPL--2.0--only-2563eb.svg" alt="License"/></a>
   <img src="https://img.shields.io/badge/Release-v1.1.0-1d4ed8.svg" alt="Release v1.1.0"/>
@@ -17,6 +18,7 @@
   <a href="README.md">English README</a> ·
   <a href="https://openasic-org.github.io/OpenNPU/?lang=zh">交互官网</a> ·
   <a href="https://openasic-org.github.io/OpenNPU/?lang=zh#leaderboard">帕累托榜单</a> ·
+  <a href="http://openasic.org/category/11/opennpu">技术支持论坛</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/simulation.md">无板仿真</a> ·
   <a href="https://huggingface.co/datasets/yanxi-lin/OpenNPU-v1.0-prebuilt">预编译模型全家桶 (HF)</a>
@@ -222,6 +224,13 @@ OpenNPU/
 - 在[交互榜单](https://openasic-org.github.io/OpenNPU/?lang=zh#leaderboard)查看负载与回执，生成 JSON 草稿并补全证据。
 - 本地运行 `python3 benchmarks/verify_submission.py benchmarks/submissions/<your_id>.json`；
 - 提交 PR 至 [`benchmarks/submissions/`](benchmarks/submissions/)（规则详见 [`benchmarks/README.md`](benchmarks/README.md)）。
+
+---
+
+## 技术支持与社区交流
+
+- **官方技术支持论坛（OpenASIC 社区）**：http://openasic.org/category/11/opennpu — 欢迎就 RTL 微架构、Verilator 仿真、模型编译与 ZCU102 上板部署提问交流，或分享你的二次开发成果。
+- **问题反馈与贡献代码**：[GitHub Issues](https://github.com/openasic-org/OpenNPU/issues)
 
 ---
 
