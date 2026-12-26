@@ -81,20 +81,33 @@ def sample_image():
     return Image.fromarray(np.stack((x, y, x ^ y), axis=-1))
 
 
-def _resolve_weights(row, weights_dir, hf_repo, hf_endpoint):
+def plan_build(name, weights_dir, hf_repo, hf_endpoint, tiny, *, dry_run=False):
+    """Check the requested sources without opening or downloading any weights."""
+    row = plan(name)
+    if tiny:
+        if weights_dir or hf_repo:
+            raise ValueError("Tiny mode never consumes weights. Omit --hf-repo and --weights-dir")
+        return row
+    if dry_run and not (weights_dir or hf_repo):
+        return row
     if bool(weights_dir) == bool(hf_repo):
         raise ValueError("Select exactly one of --weights-dir or --hf-repo, or use a tiny fragment")
-    multi = row["name"] == "visage_image"
     if hf_repo:
-        if multi:
+        if name == "visage_image":
             raise ValueError("Visage needs three checkpoints, wheel and reference data. Use --weights-dir")
-        # Restrict downloads to the inventory and inert config/tokenizer assets.
-        # Mirror repositories must expose the same revision and weight hashes.
         if hf_endpoint:
             url = urlsplit(hf_endpoint)
             if (url.scheme != "https" or not url.hostname or url.username is not None
                     or url.password is not None or url.fragment or url.query):
                 raise ValueError("Use an HTTPS HF endpoint without credentials, query or fragment")
+    return row
+
+
+def _resolve_weights(row, weights_dir, hf_repo, hf_endpoint):
+    multi = row["name"] == "visage_image"
+    if hf_repo:
+        # Restrict downloads to the inventory and inert config/tokenizer assets.
+        # Mirror repositories must expose the same revision and weight hashes.
         from huggingface_hub import snapshot_download
         revision = row["weights"][0]["revision"]
         root = Path(snapshot_download(
@@ -122,12 +135,10 @@ def _resolve_weights(row, weights_dir, hf_repo, hf_endpoint):
 
 def build(name, weights_dir=None, hf_repo=None, hf_endpoint=None, tiny=False, work_dir=None):
     """Return a custom ONNX compile request, or a directory containing a compiled WholeNet bundle."""
-    row = plan(name)
+    row = plan_build(name, weights_dir, hf_repo, hf_endpoint, tiny)
     work = Path(work_dir)
     work.mkdir(parents=True, exist_ok=True)
     if tiny:
-        if weights_dir or hf_repo:
-            raise ValueError("Tiny mode never consumes weights. Omit --hf-repo and --weights-dir")
         from .tiny import export
         return export(name, work)
 
