@@ -45,6 +45,7 @@ from opennpu.lowering.matmul import align
 from opennpu.lowering import templates as r4
 from opennpu.ir.microloop import analyze_microloop_2d_image, decode_v6_microloop_stream
 from opennpu.scheduler.engine_scheduler import (
+    _evaluate_page_cycles,
     _exact_must_write_intervals,
     _exact_read_intervals,
     _exact_write_intervals,
@@ -9208,6 +9209,7 @@ def lower_and_schedule(
         )
     from opennpu.scheduler.engine_scheduler import _expand_v8_window_ops as _exp_win_ops
     total_engine_cycles = {'DMA': 0, 'PE': 0, 'COMP': 0}
+    final_model_cycles = 0
     final_int8_op2 = 0
     final_bf16_op2 = 0
     final_w4_op2 = 0
@@ -9219,9 +9221,11 @@ def lower_and_schedule(
     eff_hw_p = 'opennpu_v1' if hw_profile == 'opennpu_v1' else ('stream' if use_vstream else 'matrix')
     for pg in sched_pages:
         lower_engine_graph(pg)
+        page_costs = {}
         for cmd in pg:
             validate_v9_command(cmd, strict_strip_legacy=strict_strip_legacy, allow_m1_fold=enable_m1_fold)
-            cyc = estimate_command_cycles(cmd, hw_profile=eff_hw_p)
+            cyc = estimate_command_cycles(cmd, hw_profile=eff_hw_p, model_pe_service=True)
+            page_costs[cmd.name] = cyc
             total_engine_cycles[cmd.engine.name] += cyc
             p_c = cmd.payload
             if not p_c:
@@ -9260,6 +9264,10 @@ def lower_and_schedule(
                     final_total_bus_wire_bytes += ((int(p_c[4]) + 1) // 2) * 16
                 elif op_c == 17 and len(p_c) >= 5:
                     final_total_bus_wire_bytes += int(p_c[4])
+
+        # Re-evaluate the emitted order after cross-page moves and OP4 fusion.
+        # Engines can overlap within a page. Page boundaries fully drain.
+        final_model_cycles += _evaluate_page_cycles(pg, page_costs)
 
     final_total_macs = final_int8_macs + final_bf16_macs + final_w4_macs
     int8_mac_share_pct = round(100.0 * final_int8_macs / max(1, final_total_macs), 2) if final_total_macs > 0 else 0.0
@@ -9314,6 +9322,7 @@ def lower_and_schedule(
         'sparse_moe_op17_ops': op17_count,
         'imem_cache': cache.summary(),
         'engine_cycle_totals': total_engine_cycles,
+        'final_model_cycles': final_model_cycles,
         'scheduler': sched_stats,
     }
     if session:

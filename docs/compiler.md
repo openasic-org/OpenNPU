@@ -51,3 +51,26 @@ For large, unit-stride depthwise filters, the compiler can split a contiguous ou
 Batch-one Conv1d supports grouped filters, explicit left and right padding, and static same or valid padding. With an even effective kernel, PyTorch and ONNX SAME_UPPER put the extra zero on the right. ONNX SAME_LOWER puts it on the left.
 
 The matrix engine checks physical dimensions. W4-g32 projections pad both axes to multiples of 32 with zero weights and expose only the logical output columns. Single-output projections stay in BF16 to preserve scalar precision and avoid 31 idle lanes. INT8 calibration includes the zero-filled reduction tail in the convolution weight digest so it matches the packed PE panel. A missing calibration scale or a final 16-column group can still leave BF16 work in a quantized graph. Check the per-stage `final_int8_op2_count`, `final_w4_op2_count` and `final_bf16_op2_count` in `schedule.json` to see which paths ran.
+
+## Reading cycle estimates
+
+With the default v1 S5 scheduler, each stage records two estimates in the `matrix`
+section of `schedule.json`.
+
+- `scheduler.model_cycles_after` is the score used to select the order.
+  Compare it with `scheduler.model_cycles_before` to evaluate the search.
+- `final_model_cycles` evaluates the chosen pages after cross-page moves and
+  OP4 fusion. It models dependencies and concurrent engines within each page,
+  then sums page durations. The individual `engine_cycle_totals` use the same
+  command costs and can overlap. Older bundles may omit the final estimate.
+
+For v1 OP2, the final estimate converts matrix issue steps into shell clocks
+and accounts for concurrent activation unpacking and weight loads. For example,
+a non-W4 4×64 tile reads four times as many weight lines per K stripe as a
+16×16 tile. The separate single-row W4 fold path keeps its existing model.
+
+The per-command fill and drain allowance (48 shell clocks), per-stripe
+handoffs (1, 3 or 6) and tile overheads (6 or 18) approximate isolated v1 RTL
+timings from PE launch to completion. Short tiles and memory stalls can still
+dominate. The model excludes host time and does not simulate page fetch or
+DDR backpressure. Use [RTL simulation](simulation.md) to measure task cycles.
