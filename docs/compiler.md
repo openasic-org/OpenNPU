@@ -42,6 +42,8 @@ The FP32 Sin and Cos kernels use split-period range reduction for finite argumen
 
 Batch-one spatial L2 reductions support the two spatial axes in NCHW and NHWC when the channel count is a multiple of 16. Squared values pass through BF16 before the PE sum. A flattened NCHW image followed by a swap of channels and tokens can reuse the existing pixel rows. Batch-one audio time reductions use an explicit FP32 transpose. Unsupported alignments or scratch sizes fail compilation.
 
+ONNX `Resize` with `mode=nearest` uses pixel repetition on NCHW inputs. Supply constant sizes or scales that preserve batch and channels and enlarge each spatial axis by a positive integer factor. The importer accepts `half_pixel` and `pytorch_half_pixel` with either nearest rounding rule (`round_prefer_floor` or `round_prefer_ceil`). For `asymmetric`, use `floor` or use `round_prefer_floor` with factors of at most two. For unchanged sizes, these coordinate modes and `align_corners` also accept all four rounding rules. Other combinations raise a diagnostic.
+
 ## Quantized panels
 
 Static integer powers from 1 through 16 use a view or a sequence of FP32 squares and multiplies. Keep intermediate values in the finite FP32 range. Leading-axis flips and rolls compose as row permutations when the last feature axis stays fixed. Packed images use the spatial axes instead.
