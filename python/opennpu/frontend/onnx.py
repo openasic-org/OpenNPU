@@ -278,6 +278,73 @@ def _resolve_onnx_pool2d_geometry(
     return ks, st, pads, dils, int(oh), int(ow), ceil_mode, auto_pad
 
 
+def _nearest_resize_factors(
+    raw_inps: tuple[str, ...],
+    attrs: dict[str, Any],
+    constants: dict[str, np.ndarray],
+    in_shape: tuple[int, ...],
+) -> tuple[int, int]:
+    """Prove that nearest Resize is an integer repetition on the two spatial axes."""
+    def unsupported(reason):
+        raise Diagnostic(frontend='onnx', op='Resize', reason=f'Nearest Resize {reason}')
+
+    if len(in_shape) != 4 or min(in_shape) <= 0:
+        unsupported('requires a static NCHW input')
+    if (attrs.get('antialias') or attrs.get('exclude_outside')
+            or attrs.get('keep_aspect_ratio_policy', b'stretch') != b'stretch'):
+        unsupported('requires unfiltered sampling and stretch sizing')
+
+    # An output shape alone cannot prove the scale. For example, both 2 and
+    # 2.25 produce four output pixels from two but use different coordinates.
+    if len(raw_inps) == 2:  # Resize-10
+        scales, sizes = raw_inps[1], ''
+        coord, nearest = b'asymmetric', b'floor'
+    else:
+        scales = raw_inps[2]
+        sizes = raw_inps[3] if len(raw_inps) > 3 else ''
+        coord = attrs.get('coordinate_transformation_mode', b'half_pixel')
+        nearest = attrs.get('nearest_mode', b'round_prefer_floor')
+    if any(name and name not in constants for name in (scales, sizes)):
+        unsupported('requires constant scales or sizes')
+    use_scales = bool(scales and constants[scales].size)
+    if use_scales == bool(sizes and constants[sizes].size):
+        unsupported('requires exactly one of scales and sizes')
+    values = constants[scales if use_scales else sizes]
+    axes = tuple(a + 4 if a < 0 else a for a in attrs.get('axes', range(4)))
+    if (values.shape != (len(axes),) or len(set(axes)) != len(axes)
+            or any(a not in range(4) for a in axes)):
+        unsupported('requires one value per distinct NCHW axis')
+    factors = [1] * 4
+    for axis, value in zip(axes, values):
+        if use_scales:
+            if not float(value).is_integer() or value < 1:
+                unsupported('requires positive integer scale factors')
+            factors[axis] = int(value)
+        else:
+            factor, remainder = divmod(int(value), in_shape[axis])
+            if factor < 1 or remainder:
+                unsupported('requires sizes that are positive integer multiples of the input')
+            factors[axis] = factor
+    if factors[:2] != [1, 1]:
+        unsupported('may only scale spatial axes')
+
+    # Half-pixel coordinates stay strictly within half a pixel of the
+    # repeated sample. Asymmetric coordinates can reach the half-way tie
+    # at 2x and pass it at 3x, so rounding down on ties only works up to 2x.
+    if (max(factors) == 1 and coord in (b'half_pixel', b'pytorch_half_pixel', b'asymmetric', b'align_corners')
+            and nearest in (b'floor', b'ceil', b'round_prefer_floor', b'round_prefer_ceil')):
+        return 1, 1
+    if coord in (b'half_pixel', b'pytorch_half_pixel'):
+        repeats = nearest in (b'round_prefer_floor', b'round_prefer_ceil')
+    elif coord == b'asymmetric':
+        repeats = nearest == b'floor' or (nearest == b'round_prefer_floor' and max(factors) <= 2)
+    else:
+        repeats = False
+    if not repeats:
+        unsupported(f'does not support coordinate_transformation_mode={coord!r}, nearest_mode={nearest!r}')
+    return factors[2], factors[3]
+
+
 def _infer_node_shape(
     kind: str,
     raw_inps: tuple[str, ...],
@@ -583,6 +650,17 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
             continue
 
         shape = shapes.get(out, ())
+        # Validate the actual sampling grid before the generic shape fallback.
+        if kind == 'Resize' and attrs.get('mode', b'nearest') == b'nearest':
+            in_sh = shapes.get(raw_inps[0], ())
+            sy, sx = _nearest_resize_factors(raw_inps, attrs, constants, in_sh)
+            target = (*in_sh[:2], in_sh[2] * sy, in_sh[3] * sx)
+            if shape and shape != target:
+                raise Diagnostic(frontend='onnx', op=kind, reason='Nearest Resize output shape mismatch')
+            shapes[out] = target
+            nodes.append(FrontendNode('nearest_nchw', (raw_inps[0],), out, target, 'fp32',
+                                      attrs={'input_hw': in_sh[2:], 'scale_hw': (sy, sx)}))
+            continue
         if not shape and (len(outs) == 1 or (kind == 'MaxPool' and outs)):
             shape = _infer_node_shape(kind, raw_inps, attrs, shapes, constants)
             if shape:
@@ -1122,15 +1200,6 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                     align_corners=coord == b'align_corners', scales=tuple(scales[-2:]),
                     singleton_origin=coord == b'pytorch_half_pixel')))
                 continue
-            if mode == 'nearest' and len(in_sh) == 4 and len(shape) == 4:
-                sh_f = shape[2] // in_sh[2] if in_sh[2] > 0 else 0
-                sw_f = shape[3] // in_sh[3] if in_sh[3] > 0 else 0
-                if sh_f >= 1 and sw_f >= 1 and in_sh[2] * sh_f == shape[2] and in_sh[3] * sw_f == shape[3]:
-                    nodes.append(FrontendNode(
-                        'nearest_nchw', (raw_inps[0],), out, shape, 'fp32',
-                        attrs={'input_hw': (in_sh[2], in_sh[3]), 'scale_hw': (sh_f, sw_f)},
-                    ))
-                    continue
             nodes.append(FrontendNode('onnx.Resize', inps, out, shape, 'fp32', attrs=attrs))
         elif kind == 'Conv':
             strides = tuple(int(v) for v in attrs.get('strides', (1, 1)))
