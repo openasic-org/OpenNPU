@@ -5,8 +5,11 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from opennpu import api, recipes
 from opennpu.frontend import ops
@@ -49,6 +52,51 @@ class CompilerSemanticsTests(unittest.TestCase):
             self.assertIsInstance(plan, dict)
             self.assertTrue(plan)
 
+    def test_recipe_dry_run_rejects_invalid_build_options(self) -> None:
+        cases = (
+            dict(quant="int8"), dict(inputs="input.npy"), dict(partition="single"),
+            dict(max_stage_ops=100), dict(max_stage_bytes=0),
+            dict(tiny=True, max_stage_ops=0), dict(tiny=True, quant="unknown"),
+            dict(torch_route="unknown"), dict(hf_endpoint="https://example.org"),
+            dict(tiny=True, weights_dir="weights"), dict(tiny=True, hf_repo="org/repo"),
+            dict(weights_dir="weights", hf_repo="org/repo"),
+            dict(hf_repo="org/repo", hf_endpoint="http://example.org"),
+            dict(recipe="visage_image", hf_repo="org/repo"),
+        )
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, {"huggingface_hub": None}):
+            for case in cases:
+                options = {"recipe": "resnet18", **case}
+                with self.subTest(options=options):
+                    with self.assertRaises(ValueError) as build:
+                        api.compile_model(**options, out=Path(tmp) / "bundle")
+                    with self.assertRaises(ValueError) as plan:
+                        api.compile_model(**options, dry_run=True)
+                    self.assertEqual(str(plan.exception), str(build.exception))
+
+    def test_recipe_dry_run_does_not_build_or_require_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(recipes, "build") as build:
+            dest = Path(tmp) / "new" / "bundle"
+            for options in (dict(weights_dir="missing"), dict(hf_repo="org/repo"),
+                            dict(tiny=True, partition="single", max_stage_ops=32)):
+                with self.subTest(options=options):
+                    plan = api.compile_model(recipe="resnet18", dry_run=True, out=dest, **options)
+                    self.assertEqual(plan, recipes.plan("resnet18"))
+            build.assert_not_called()
+            self.assertFalse(dest.parent.exists())
+
+    def test_recipe_plan_cli_without_site_packages(self) -> None:
+        command = [sys.executable, "-BS", "-m", "opennpu", "compile", "--recipe", "resnet18"]
+        for flag in ("--dry-run", "--plan"):
+            with self.subTest(flag=flag):
+                valid = subprocess.run([*command, flag], cwd=REPO_ROOT / "python",
+                                       capture_output=True, text=True, check=True)
+                self.assertEqual(json.loads(valid.stdout), recipes.plan("resnet18"))
+                invalid = subprocess.run([*command, flag, "--quant", "int8"], cwd=REPO_ROOT / "python",
+                                         capture_output=True, text=True)
+                self.assertEqual(invalid.returncode, 2)
+                self.assertEqual(invalid.stdout, "")
+                self.assertEqual(json.loads(invalid.stderr)["error"], "ValueError")
+
     def test_operator_matrix_non_empty(self) -> None:
         text = ops.matrix()
         self.assertIn("MatMul", text)
@@ -57,7 +105,6 @@ class CompilerSemanticsTests(unittest.TestCase):
 
     def test_legacy_stage_paths_on_windows(self) -> None:
         from pathlib import PureWindowsPath
-        from unittest.mock import patch
         from opennpu import manifest
         from opennpu.board.portable_models import PORTABLE_SHA256
 

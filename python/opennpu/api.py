@@ -31,9 +31,7 @@ def compile_model(*, onnx=None, torch=None, recipe=None, out=None, inputs=None,
 
     if sum(x is not None for x in (onnx, torch, recipe)) != 1:
         raise ValueError("choose one of --onnx, --torch or --recipe")
-    if dry_run and recipe:
-        return recipes.plan(recipe)
-    if not out or dry_run:
+    if (dry_run and not recipe) or (not dry_run and not out):
         raise ValueError("supply --out, or --recipe NAME --dry-run")
     if partition not in ("auto", "single") or torch_route not in ("auto", "direct", "onnx"):
         raise ValueError("unknown partition or PyTorch import route")
@@ -48,6 +46,8 @@ def compile_model(*, onnx=None, torch=None, recipe=None, out=None, inputs=None,
     if recipe and not tiny and (quant or inputs or partition != "auto" or
                                 max_stage_ops != 512 or max_stage_bytes != 512 << 20):
         raise ValueError("checkpoint recipes fix precision, inputs and stage boundaries")
+    if dry_run:
+        return recipes.registry.plan_build(recipe, weights_dir, hf_repo, hf_endpoint, tiny, dry_run=True)
     dest = Path(out).absolute()
     if dest.is_symlink() or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
         raise ValueError("output must be absent or an empty directory")
