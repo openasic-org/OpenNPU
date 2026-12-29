@@ -97,23 +97,14 @@ def resolve_tmp_root() -> Path:
 
 def sync_parent_directory(parent: Path) -> None:
     """Durably flush a rename on POSIX; Windows cannot fsync a directory handle."""
-    flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
-    try:
-        parent_fd = os.open(parent, flags)
-    except OSError:
+    if os.name == 'nt':
         return
+    parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(parent_fd)
-    except OSError:
-        pass
     finally:
         os.close(parent_fd)
-    sync = getattr(os, 'sync', None)
-    if sync is not None:
-        try:
-            sync()
-        except OSError:
-            pass
+    os.sync()
 
 
 def atomic_write_and_sync(path: Path, data: bytes | str) -> None:

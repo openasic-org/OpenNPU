@@ -1,6 +1,7 @@
 """Tests for PL-first resident runtime upgrades, ARM64 DMA sync discipline, and multi-frequency board resonance."""
 from __future__ import annotations
 
+import errno
 import hashlib
 import importlib.util
 import json
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import uuid
 
 REPO = Path(__file__).resolve().parents[2]
@@ -1007,6 +1009,56 @@ class ResidentPlFirstTests(unittest.TestCase):
                     os.environ.pop("OPENNPU_DEPLOYMENT_RECORD", None)
                 else:
                     os.environ["OPENNPU_DEPLOYMENT_RECORD"] = old_env
+
+
+class AtomicWriteDurabilityTests(unittest.TestCase):
+    def test_sync_parent_directory_is_noop_on_windows(self):
+        from opennpu.board import runtime
+
+        parent = Path(".")
+        with mock.patch.object(runtime.os, "name", "nt"), \
+                mock.patch.object(runtime.os, "open") as open_mock:
+            runtime.sync_parent_directory(parent)
+        open_mock.assert_not_called()
+
+    def test_sync_parent_directory_posix_fsyncs_dir_then_syncs(self):
+        from opennpu.board import runtime
+
+        calls = []
+        parent = Path(".")
+        with mock.patch.object(runtime.os, "name", "posix"), \
+                mock.patch.object(runtime.os, "O_DIRECTORY", 0o200000, create=True), \
+                mock.patch.object(runtime.os, "open",
+                                  side_effect=lambda path, flags: calls.append(("open", path, flags)) or 4242), \
+                mock.patch.object(runtime.os, "fsync", side_effect=lambda fd: calls.append(("fsync", fd))), \
+                mock.patch.object(runtime.os, "close", side_effect=lambda fd: calls.append(("close", fd))), \
+                mock.patch.object(runtime.os, "sync", create=True, side_effect=lambda: calls.append(("sync",))):
+            runtime.sync_parent_directory(parent)
+        self.assertEqual(calls, [
+            ("open", parent, os.O_RDONLY | 0o200000),
+            ("fsync", 4242),
+            ("close", 4242),
+            ("sync",),
+        ])
+
+    def test_sync_parent_directory_posix_fsync_error_propagates(self):
+        from opennpu.board import runtime
+
+        parent = Path(".")
+        with mock.patch.object(runtime.os, "name", "posix"), \
+                mock.patch.object(runtime.os, "O_DIRECTORY", 0o200000, create=True), \
+                mock.patch.object(runtime.os, "open", return_value=4343) as open_mock, \
+                mock.patch.object(runtime.os, "fsync",
+                                  side_effect=OSError(errno.ENOSPC, "No space left on device")) as fsync_mock, \
+                mock.patch.object(runtime.os, "close") as close_mock, \
+                mock.patch.object(runtime.os, "sync", create=True) as sync_mock:
+            with self.assertRaises(OSError) as raised:
+                runtime.sync_parent_directory(parent)
+        self.assertEqual(raised.exception.errno, errno.ENOSPC)
+        open_mock.assert_called_once()
+        fsync_mock.assert_called_once_with(4343)
+        close_mock.assert_called_once_with(4343)
+        sync_mock.assert_not_called()
 
 
 if __name__ == "__main__":
