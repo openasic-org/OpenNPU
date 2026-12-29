@@ -38,7 +38,8 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any
 
-from opennpu.isa.profile import DEFAULT_PROFILE, normalize_profile
+from opennpu.isa.contract import ENC_TO_KGROUP, OP2_MORPH_KGROUP_SHIFT
+from opennpu.isa.profile import DEFAULT_PROFILE, MATRIX_HZ, SHELL_HZ, normalize_profile
 from opennpu.scheduler.cross_page_prefetch import (
     choose_cross_page_prefetch,
     repage_projection_continuations,
@@ -576,8 +577,53 @@ def _ceil_div(n: int, k: int) -> int:
     return (n + k - 1) // k
 
 
-def estimate_command_cycles(cmd: TileCommand, *, hw_profile: str | HWProfile = DEFAULT_PROFILE) -> int:
+def _v1_pe_tile_cycles(mode: int, rows: int, k: int, k_steps: int, group: int, *,
+                       int8: bool, w4: bool) -> int:
+    """Approximate shell clocks per non-folded OP2 tile, including stripe stalls."""
+    # Match next_stripe_k in rtl/pe/opennpu_pe_frontend.sv. INT8 K=32 mod
+    # 64 uses 32 throughout. A short final BF16 stripe can be 32 or 16.
+    if w4 or (int8 and group == 64 and k % 64 == 32):
+        group = 32
+    full, tail = divmod(k, group)
+    stripes = full + _ceil_div(tail, 32)
+
+    # The array advances on mat_clk, but the two SRAM loaders run on clk.
+    # INT8 already doubles tile width. Do not also halve K for INT8.
+    issue = _ceil_div(k_steps * SHELL_HZ, MATRIX_HZ)
+    a_steps = rows * max(stripes, _ceil_div(k, 32))
+    if not int8 and not w4 and group >= 32 and k % 32 == 16:
+        # Odd BF16 rows start halfway through a line. Each 32-element
+        # chunk takes an extra unpack step when it straddles two lines.
+        a_steps += (rows // 2) * (k // 32)
+    if w4:
+        b_lines = stripes * (18 if mode == 1 else 9)
+    else:
+        b_lines = _ceil_div(k, 2) * (4 if mode == 1 else 1)
+
+    # The loaders and array overlap. Only non-W4 mode 0 prefetches both
+    # operands. The handoff and tile drain terms approximate timings from
+    # isolated OP2 launch-to-completion traces (shell clocks).
+    prefetch = mode == 0 and not w4 and group >= 32
+    service = max(issue + stripes,
+                  a_steps + (1 if prefetch else 6) * stripes,
+                  b_lines + (1 if prefetch else 3) * stripes)
+    tile = service + (18 if mode == 0 else 6)
+    if mode == 2 and not int8:
+        # D_M2_BFP in opennpu_pe_array.sv serializes 64 reductions after
+        # the 16-entry scan. Include conversion/accumulation and tag latency
+        # on this path only. The next stripe's SRAM reads can overlap it.
+        drain = 16 + 10 + 64 + 14
+        tile = max(tile, _ceil_div((k_steps + drain) * SHELL_HZ, MATRIX_HZ))
+    return tile
+
+
+def estimate_command_cycles(
+    cmd: TileCommand, *, hw_profile: str | HWProfile = DEFAULT_PROFILE, model_pe_service: bool = False,
+) -> int:
     """Physics-based occupied shell cycle estimate for any OpenNPU TileCommand.
+
+    Enable `model_pe_service` to report v1 stripe and loader costs on the
+    final schedule. Keep the original search objective for ordering decisions.
 
     For `hw_profile='baseline'`, delegates to `base_geometry_issue_order.estimate_banked`
     for all bank-modeled PE/COMP/DMA opcodes, overrides scalar-lane `OP14 mode=4`
@@ -725,6 +771,17 @@ def estimate_command_cycles(cmd: TileCommand, *, hw_profile: str | HWProfile = D
         tiles_m = _ceil_div(m_rows, tm)
         tiles_n = _ceil_div(n_cols, tn)
         k_steps = _ceil_div(k_dim, tk)
+        if model_pe_service and prof.name == DEFAULT_PROFILE and ((flags >> 8) & 0x3F):
+            group = ENC_TO_KGROUP.get((flags >> OP2_MORPH_KGROUP_SHIFT) & 3, 32)
+            # Charge startup once per command. A partial last M tile
+            # requests fewer activation rows but the same weight panel.
+            full_rows, tail = divmod(m_rows, tm)
+            cycles = full_rows * _v1_pe_tile_cycles(
+                morph_mode, tm, k_dim, k_steps, group, int8=bool(is_int8), w4=is_w4)
+            if tail:
+                cycles += _v1_pe_tile_cycles(
+                    morph_mode, tail, k_dim, k_steps, group, int8=bool(is_int8), w4=is_w4)
+            return 48 + tiles_n * cycles  # Approximate command fill and drain.
         return max(24, 12 + tiles_m * tiles_n * (k_steps + 6))
 
     # OpenNPU v5 W4-g32 4x32 dual-slice Vector-GEMV (OP2 flags[4]=1)
