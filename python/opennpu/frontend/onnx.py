@@ -473,6 +473,7 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
                 consumer_counts[inp] = consumer_counts.get(inp, 0) + 1
 
     nodes: list[FrontendNode] = []
+    fused_sqrts: set[str] = set()
     # Track emitted slice metadata so Concat([Slice[k:N], Slice[0:k]], dim=d) folds cleanly into `roll`
     slice_meta: dict[str, tuple[str, int, int, int]] = {}
     # CSE map for identical `(src, perm)` Transpose nodes (avoids duplicate HeadLayoutOp after K-transpose decomp)
@@ -631,13 +632,10 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
             # 1) Fold `Div(1.0, Sqrt(y))` -> `rsqrt(y)` and `Div(x, Sqrt(y))` -> `x * rsqrt(y)` (ONNX RMSNorm!)
             b_nd = next((nd for nd in reversed(nodes) if nd.output == inps[1]), None) if len(inps) == 2 else None
             if b_nd is not None and b_nd.op == 'sqrt' and len(b_nd.inputs) == 1:
+                fused_sqrts.add(b_nd.output)
                 if inps[0] in constants and constants[inps[0]].size == 1 and abs(float(constants[inps[0]].reshape(-1)[0]) - 1.0) < 1e-6:
-                    if consumer_counts.get(inps[1], 0) <= 1:
-                        nodes.remove(b_nd)
                     nodes.append(FrontendNode('rsqrt', b_nd.inputs, out, shape, 'fp32'))
                     continue
-                if consumer_counts.get(inps[1], 0) <= 1:
-                    nodes.remove(b_nd)
                 rsq_n = _fresh_onnx(f'{out}__rsqrt')
                 shapes[rsq_n] = b_nd.shape
                 nodes.append(FrontendNode('rsqrt', b_nd.inputs, rsq_n, b_nd.shape, 'fp32'))
@@ -767,7 +765,8 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
             nodes.append(FrontendNode('sqrt', inps, out, shape, 'fp32'))
         elif kind == 'Reciprocal':
             if nodes and nodes[-1].output == inps[0] and nodes[-1].op == 'sqrt':
-                sq_node = nodes.pop()
+                sq_node = nodes[-1]
+                fused_sqrts.add(sq_node.output)
                 nodes.append(FrontendNode('rsqrt', sq_node.inputs, out, shape, 'fp32'))
             else:
                 nodes.append(FrontendNode('reciprocal', inps, out, shape, 'fp32'))
@@ -1254,13 +1253,18 @@ def import_onnx_to_frontend(path: Path | str, runtime_inputs: dict[str, np.ndarr
     outputs = tuple(resolve(v.name) for v in graph.output)
     if not outputs:
         raise ValueError('Expected at least one ONNX output')
-    # Post-pass: fuse standard ONNX GroupNorm decomposition
-    #   Reshape([1,G,...]) -> InstanceNormalization(ones, zeros, eps) -> Reshape([1,C,H,W]) -> Mul(gamma) -> Add(beta)
-    by_out = {n.output: n for n in nodes}
+    # Count uses after alias resolution. A single Identity can hide several
+    # consumers or a graph output that still needs the original square root.
     users: dict[str, int] = dict.fromkeys(outputs, 1)
     for n in nodes:
         for inp in n.inputs:
             users[inp] = users.get(inp, 0) + 1
+    if fused_sqrts:
+        nodes = [n for n in nodes if n.output not in fused_sqrts or n.output in users]
+
+    # Post-pass: fuse standard ONNX GroupNorm decomposition
+    #   Reshape([1,G,...]) -> InstanceNormalization(ones, zeros, eps) -> Reshape([1,C,H,W]) -> Mul(gamma) -> Add(beta)
+    by_out = {n.output: n for n in nodes}
     gn_repl: dict[str, FrontendNode] = {}
     gn_dead: set[str] = set()
     for n in nodes:
